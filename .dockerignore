@@ -4,6 +4,7 @@
 !backend/*.py
 !index.html
 !app.js
+!auth.js
 !menu-flow.js
 !personalization.js
 !state.js

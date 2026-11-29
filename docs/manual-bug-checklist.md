@@ -1,5 +1,7 @@
 # ForkCast: full manual bug checklist after Step 4
 
+**Later checkpoint:** optional accounts are now implemented in Step 5. Use `docs/step-5-manual-tests.md` for account/identity tests and current account limits; the list below preserves the Step-4 dining-flow regression checks and its historical stage boundaries.
+
 Use http://127.0.0.1:8014 on this Mac. Hard-refresh existing tabs first. Test in a disposable guest, not your real journal. Use fictional profile restrictions and sample notes/photos only: class AI services use unencrypted HTTP. Do destructive checks last.
 
 Tick a box only after checking the expected result. When a result differs, record the exact steps, expected/actual behavior, screenshot, browser, and whether reloading changed it. Do not include credentials, cookies, private notes or personal health information in bug reports.

@@ -37,7 +37,7 @@ def test_schema4_lazy_legacy_import_stable_without_state_revision(client):
     assert client.get('/api/personalization').json() == e
     assert client.get('/api/state').json() == {'state':state,'revision':1}
     with sqlite3.connect(client.app.state.settings.db_path) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 4
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 5
         assert db.execute('SELECT COUNT(*) FROM personalization').fetchone()[0] == 1
 
 def test_manual_crud_mirror_cas_and_clear(client):

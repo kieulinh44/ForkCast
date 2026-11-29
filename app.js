@@ -201,7 +201,7 @@ document.getElementById('feedback-form').addEventListener('submit', async event 
 document.getElementById('clear-data').addEventListener('click', async () => {
   if (!storageReady || saveBusy) return;
   const prompt = storageMode === 'server'
-    ? 'Clear saved profile, craving, menu link, reviewed menu, recommendations, reviews, and meal photos for this guest browser on the server, plus any browser-only draft on this device? Other guests are not affected. This cannot be undone.'
+    ? `Clear saved profile, craving, menu link, reviewed menu, recommendations, reviews, and meal photos for ${workspaceLabel()} on the server, plus any browser-only draft on this device? This does not delete your account or other workspaces. This cannot be undone.`
     : 'Clear your ForkCast profile, mood, saved menu link, meal feedback, and saved meal photos from this browser? This cannot be undone.';
   if (!window.confirm(prompt)) return;
   saveBusy = true;
@@ -224,7 +224,7 @@ document.getElementById('clear-data').addEventListener('click', async () => {
     menuMessage.textContent = '';
     restoreForms();
     window.dispatchEvent(new Event('forkcast:cleared'));
-    notify(storageMode === 'server' ? (localCopyRemoved ? 'Saved data cleared for this guest browser.' : 'Server data cleared, but a browser-only copy could not be removed.') : 'Local drafts cleared.');
+    notify(storageMode === 'server' ? (localCopyRemoved ? `Saved data cleared for ${workspaceLabel()}. Your account is not deleted.` : 'Server data cleared, but a browser-only copy could not be removed.') : 'Local drafts cleared.');
   } catch (error) {
     notify(storageMode === 'server' ? error.message : 'Browser storage is unavailable. Saved data could not be cleared; your current details are still here.');
   } finally {
@@ -462,6 +462,7 @@ document.getElementById('remove-meal-photo').addEventListener('click', () => {
 
 function updateFeedbackSubmitState() {
   document.querySelector('#feedback-form button[type=submit]').disabled = !storageReady || saveBusy || mealPhotoProcessing;
+  window.dispatchEvent(new Event('forkcast:photo-state'));
 }
 function lockSavedForms(locked) {
   document.querySelectorAll('form input, form select, form textarea, form button, #clear-data, #import-local').forEach(control => { control.disabled = locked; });
@@ -477,8 +478,9 @@ function rememberSavedState(state) {
 function hasSavedDetails(state) {
   return Object.values(state.profile).some(Boolean) || !!state.mood || !!state.craving || state.feedback.length > 0 || ForkCastState.menuLinks(state).length > 0;
 }
+function workspaceLabel() { return window.ForkCastAuth?.session?.account ? 'your account workspace' : 'this guest browser'; }
 function storageDescription() {
-  return storageMode === 'server' ? 'to this server for this guest browser' : 'on this browser';
+  return storageMode === 'server' ? `to this server for ${workspaceLabel()}` : 'on this browser';
 }
 function updateStorageLabels() {
   const pill = document.querySelector('.pill');
@@ -488,17 +490,18 @@ function updateStorageLabels() {
   document.querySelector('#view-overview .preview-note h3').textContent = 'Read. Review. Choose.';
   document.querySelector('.journey-row[data-view="picks"] .row-tag').textContent = 'Reviewed menu required';
   document.getElementById('clear-data').textContent = 'Clear saved data';
-  document.querySelector('#profile-form .form-footer p').textContent = 'Saved to SQLite for this guest browser. No accounts or cross-device sync yet.';
+  document.querySelector('#profile-form .form-footer p').textContent = `Saved to SQLite on this server for ${workspaceLabel()}. ${window.ForkCastAuth?.session?.account ? 'Sign in on this same server to return to your saved workspace.' : 'Guest mode is tied to this browser; optional accounts keep a separate signed-in workspace.'}`;
   document.querySelector('#mood-form .form-footer p').textContent = 'This saves your craving to the server, then opens the restaurant-menu step.';
   const learning = serverClient.health?.features?.preference_learning === true;
-  document.querySelector('#feedback-form .form-footer p').textContent = learning ? 'Review and resized meal photo save to this guest workspace. Suggest preferences explicitly from saved notes; saving does not run AI.' : 'Review and resized meal photo save to this server for this guest browser. Preference learning is not connected.';
+  document.querySelector('#feedback-form .form-footer p').textContent = `Review and resized meal photo save to this server for ${workspaceLabel()}. ` + (learning ? 'Suggest preferences explicitly from saved notes; saving does not run AI.' : 'Preference learning is not connected.');
   if (learning) {
     document.querySelector('#view-feedback .lede').textContent = 'Rate a dish you ordered and keep notes or a photo here. Explicitly suggest soft tastes from saved notes, then confirm which ones future recommendations may use. Your taste profile stays separate.';
     document.querySelector('#view-preferences .lede').textContent = 'Turn saved meal notes into soft taste suggestions only when you ask. Review the evidence and confirm what fits. You stay in charge.';
     document.querySelector('#view-preferences .info-row p').textContent = 'Confirm, edit, or remove suggested tastes. Learned preferences never override explicit allergies, dietary restrictions, or religious requirements, and never change your profile automatically.';
   }
   document.getElementById('meal-photo-help').textContent = 'One JPEG, PNG, or WebP photo up to 10 MB. The app resizes it before saving with your review to the server. Original photo metadata is not retained. Meal photos are not sent to an AI service.';
-  document.querySelector('#view-feedback .section-heading .muted').textContent = 'Saved to this guest workspace';
+  document.querySelector('#view-feedback .section-heading .muted').textContent = `Saved for ${workspaceLabel()}`;
+  document.querySelector('#storage-banner p').textContent = `It has not been sent to the server. Importing it will replace the saved data for ${workspaceLabel()}.`;
   document.getElementById('menu-link-help').textContent = 'Paste a public menu URL or restaurant homepage. Read menu from link imports it only when clicked. Save menu link keeps a bookmark separately; it does not read the website.';
   document.querySelector('#view-overview .preview-note p').textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. Photo analysis uses Qwen; ranking uses DeepSeek. Configuration does not guarantee availability. Public menu links can be read explicitly; ' + (learning ? 'review-note preference suggestions run only when requested, and only confirmed tastes affect recommendations.' : 'learning is not connected.');
 }
@@ -525,7 +528,7 @@ async function initializePersistence() {
 }
 document.getElementById('import-local').addEventListener('click', async () => {
   if (storageMode !== 'server' || !storageReady || saveBusy) return;
-  if (!window.confirm('Import this browser-only draft? It will replace the server data for this guest browser and remove the browser-only copy after a successful save. Other guests are not affected.')) return;
+  if (!window.confirm(`Import this browser-only draft? It will replace the server data for ${workspaceLabel()} and remove the browser-only copy after a successful save. Other workspaces are not affected.`)) return;
   if (!await saveDraft(legacyDraft)) { notify(lastSaveError); return; }
   draft = legacyDraft;
   let removed = true;
@@ -540,6 +543,7 @@ document.getElementById('dismiss-import').addEventListener('click', () => {
 function renderSystemStatus() {
   const connected = storageMode === 'server' && !lastConnectionError;
   const health = serverClient.health;
+  document.getElementById('workspace-storage-title').textContent = window.ForkCastAuth?.session?.account ? 'Your account workspace' : storageMode === 'local' ? 'Your browser-only drafts' : 'Your guest workspace';
   const menuFeatures = connected && health.features && (health.features.menu_extraction || health.features.menu_analysis || health.features.recommendations);
   document.getElementById('features-health').textContent = (menuFeatures ? 'Explicit photo analysis, public website menu reading, and reviewed-menu recommendations are implemented. Availability is not checked here. ' : 'Menu reading and recommendations are unavailable here. ') + (connected && health.features?.preference_learning === true ? 'Explicit preference suggestions from saved review notes are implemented. Only confirmed tastes affect recommendations; live AI availability is not checked here.' : 'Preference learning is not connected.');
   document.getElementById('server-health').textContent = connected ? 'Connected · same-origin Python API' : storageMode === 'local' ? 'Browser-only preview · Python backend not running at this address' : 'Unavailable · reload to reconnect';
@@ -548,7 +552,7 @@ function renderSystemStatus() {
     const configured = health && health.services && health.services[role] && health.services[role].configured;
     document.getElementById(role + '-health').textContent = configured ? 'Configured · live availability not checked here' : 'Not configured or not available';
   }
-  document.getElementById('guest-storage-description').textContent = storageMode === 'server' ? 'Your saved profile, craving, restaurant link, reviewed/extracted menu, recommendations, reviews, and meal photos are stored in SQLite on this server, isolated to this guest browser. Original menu-photo uploads and previews are not stored. There are no accounts or cross-device syncing yet.' : 'This page is not using server persistence. Browser-only preview data stays in this browser; it is not automatically imported when a backend becomes available.';
+  document.getElementById('guest-storage-description').textContent = storageMode === 'server' ? `Your saved profile, craving, restaurant link, reviewed/extracted menu, recommendations, reviews, and meal photos are stored in SQLite on this server for ${workspaceLabel()}. Original menu-photo uploads and previews are not stored. ${window.ForkCastAuth?.session?.account ? 'Sign in on this same server to return to your account data. Clearing saved data does not delete the account.' : 'A guest cookie is not an account. Guest work only transfers into a NEW account when explicitly selected during registration; signing in never merges it.'}` : 'This page is not using server persistence. Browser-only preview data stays in this browser; it is not automatically imported when a backend becomes available. Accounts are unavailable in the static preview.';
   document.getElementById('connection-message').textContent = lastConnectionError || (connected ? 'Server and database checked. No AI requests were made.' : 'Start the documented Python backend, then reload this page.');
   document.getElementById('refresh-status').textContent = storageMode === 'offline' ? 'Reload to reconnect' : 'Refresh connection status';
 }
@@ -589,4 +593,10 @@ window.ForkCastApp = {
     finally { saveBusy = false; lockSavedForms(!storageReady); }
   }
 };
+window.addEventListener('forkcast:session-stale', () => {
+  storageReady = false;
+  lastConnectionError = 'Session expired or workspace identity changed. Reload to reconnect or sign in. Your current input is still here.';
+  lockSavedForms(true);
+  notify(lastConnectionError);
+});
 window.ForkCastApp.readinessPromise = initializePersistence().then(() => { window.dispatchEvent(new Event('forkcast:ready')); });

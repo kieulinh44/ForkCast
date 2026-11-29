@@ -6,3 +6,4 @@ Pillow
 pypdf==6.19.0
 certifi
 fonttools
+argon2-cffi

@@ -485,15 +485,21 @@ def _run(settings,cookie,jid,transport,fetcher,resources,key):
             job['published_revision'] = revision
             _save(db,job)
     except Exception as exc:
-        with connection(settings) as db:
-            db.execute('BEGIN IMMEDIATE')
-            row = db.execute('SELECT data FROM import_jobs WHERE id=? AND guest_id=?',(jid,guest_id(cookie))).fetchone()
-            if row:
-                job = json.loads(row[0])
-                job.update(status='cancelled' if job['cancel_requested'] else 'failed',phase='cancelled' if job['cancel_requested'] else 'failed',committed=False)
-                detail=str(exc) if isinstance(exc,SourceError) else 'Import could not finish. Retry or use another source.'
-                job['errors'] = [{'batch_id':'planning','detail':detail}]
-                _save(db,job)
+        try:
+            with connection(settings) as db:
+                db.execute('BEGIN IMMEDIATE')
+                row = db.execute('SELECT data FROM import_jobs WHERE id=? AND guest_id=?',(jid,guest_id(cookie))).fetchone()
+                if row:
+                    job = json.loads(row[0])
+                    job.update(status='cancelled' if job['cancel_requested'] else 'failed',phase='cancelled' if job['cancel_requested'] else 'failed',committed=False)
+                    detail=str(exc) if isinstance(exc,SourceError) else 'Import could not finish. Retry or use another source.'
+                    job['errors'] = [{'batch_id':'planning','detail':detail}]
+                    _save(db,job)
+        except HTTPException as finalization_error:
+            if finalization_error.status_code != 401:
+                raise
+            # Revoked/expired sessions cannot write even a failure receipt.
+            # Leave the orphan for normal interrupted-job recovery after exit.
     finally:
         resources.close()
         _run_deadline.reset(token)

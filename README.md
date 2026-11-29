@@ -8,9 +8,9 @@
 
 The intended flow is **Cravings → Restaurant menu → Dish recommendations**. Tell ForkCast what you want to eat, provide the restaurant's menu, and receive suggestions based on that menu, your preferences, dietary requirements, and budget. Taste profile and Meal history are supporting destinations.
 
-## Current checkpoint: step 4 — feedback-linked personalization
+## Current checkpoint: step 5 — optional accounts and returning users
 
-**Working:** the Corner Diner responsive UI, Python API, SQLite guest workspaces, profile/craving/link/review persistence, resized meal-review photos, clear-saved-data, conflict detection, and a System status screen. Separate guest cookies isolate browsers; there are no accounts or cross-device sync yet. Old browser-only drafts are imported only after an explicit confirmation.
+**Working:** the Corner Diner responsive UI, Python API, SQLite guest workspaces, profile/craving/link/review persistence, resized meal-review photos, clear-saved-data, conflict detection, and a System status screen. Separate guest cookies isolate browsers; optional email/password accounts restore their own workspace across browsers connected to the same server. Old browser-only drafts are imported only after an explicit confirmation.
 
 **New in step 2:** explicit Qwen menu-photo extraction, an editable dish/price/currency review, manual-entry fallback, mandatory saved review, and DeepSeek ranking constrained to the reviewed menu. Dish names/prices and quoted evidence come from that menu. Known explicit conflicts and comparable over-budget dishes are excluded before ranking; unknown prices/currencies remain unverified. Reviewed menus and results persist per guest, with revision checks and stale-context invalidation.
 
@@ -20,11 +20,13 @@ The restaurant-menu screen keeps up to 50 saved links, each with its own full UR
 
 **Large menus:** link imports run as durable background jobs with progress, cancellation, and explicit retry. The review catalog holds up to 500 dishes, displayed 10 per page with full-catalog search, categories, unknown-price filtering, and expandable editing. Saving includes off-page dishes. Recommendations screen the entire reviewed catalog before sending at most 40 eligible candidates to DeepSeek. Partial-source coverage remains visible through review/reload/ranking.
 
-**Limits:** the background path allows up to 10 MiB per document, 30 selectable-text PDF pages, 250,000 source-text characters and 60 extraction batches. A finished import describes the selected source, not a guarantee of every dish on a whole restaurant website. Photo extraction and the compatible legacy synchronous endpoint retain their 40-dish limit; verify all values against the source. No login/CAPTCHA bypass, JavaScript execution, cross-origin crawling, scanned-PDF OCR, or support guarantee for every restaurant site. Paste a third-party menu URL directly, or use photo/manual entry. Accounts and cross-device identity remain unimplemented.
+**Limits:** the background path allows up to 10 MiB per document, 30 selectable-text PDF pages, 250,000 source-text characters and 60 extraction batches. A finished import describes the selected source, not a guarantee of every dish on a whole restaurant website. Photo extraction and the compatible legacy synchronous endpoint retain their 40-dish limit; verify all values against the source. No login/CAPTCHA bypass, JavaScript execution, cross-origin crawling, scanned-PDF OCR, or support guarantee for every restaurant site. Paste a third-party menu URL directly, or use photo/manual entry. Account identity works only on the same backend/database; public shared hosting is not configured.
 
 The existing class **DeepSeek text** and **Qwen vision** services are configured server-side and have passed synthetic local inference checks. Analyze photo with AI sends only the resized menu image to Qwen; Read menu from link fetches only public documents and sends extracted website/PDF text to DeepSeek (or a directly linked menu image to Qwen). Generate recommendations sends saved profile/craving and reviewed-menu data to DeepSeek. These are explicit actions, never automatic page-load or preference-save requests. Availability can change; use the on-demand checker below. A configured status is not a live service check. The class services use unencrypted HTTP: use sample data, never sensitive dietary details or private photos.
 
 **New in step 4:** meal reviews can be linked to a current reviewed-menu dish with a server-owned restaurant/menu snapshot, or entered manually. Explicit **Suggest preferences from my reviews** analyzes saved notes only and creates evidence-backed pending suggestions. Confirm, edit, delete, or reset soft tastes; only confirmed tastes and supporting quotes influence future menu ranking. Explicit allergies/dietary/religious requirements remain separate and take priority. Saving reviews, loading pages and confirming preferences never run AI automatically. This is saved-information personalization, not model training. No accounts or deployment were added.
+
+**New in step 5:** optional email/password registration, sign-in/out and seven-day server-side sessions. Guest mode stays available. Only an explicitly checked transfer during NEW account creation moves the current saved guest workspace; sign-in never merges into an existing account. Passwords use Argon2id, session tokens are hashed server-side, and authenticated data requests carry an identity fingerprint so stale tabs cannot publish into a different account. Authentication/bootstrap never calls AI. Emails are unverified identifiers; verification emails, password recovery, social login, account administration and public deployment are not included. Use sample passphrases, not real credentials, during local testing.
 
 ## Run the actual app locally
 
@@ -41,7 +43,7 @@ If you do not already have `.env`, copy `.env.example` to `.env` and fill the co
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8014 --workers 1 --no-access-log
 ```
 
-Open `http://127.0.0.1:8014`. The server creates `data/forkcast.sqlite3` and transactionally upgrades older guest databases to schema 4, adding guest-owned review/personalization data while preserving saved state, menus, and import jobs. Back up an existing database before upgrades. Stop with Ctrl+C in its terminal. Keep the database and the same browser/hostname to retain the same guest data across restarts.
+Open `http://127.0.0.1:8014`. The server creates `data/forkcast.sqlite3` and transactionally upgrades older databases to schema 5, preserving guest state, menus, jobs and personalization while adding account/session/rate-limit tables. Back up an existing database before upgrades. Stop with Ctrl+C in its terminal. Keep the database and the same browser/hostname to retain the same guest data across restarts.
 
 On Windows use `.venv\Scripts\python.exe` in place of `.venv/bin/python`. `npm start` is an alternative after activating the Python environment. This is local development, not a public production deployment.
 
@@ -74,6 +76,8 @@ npm run test:ui
 .venv/bin/python -m pytest tests/backend -q
 # With the real backend running on port 8014:
 npm run test:live
+# Only against an isolated disposable backend/database (creates sample account records):
+# FORKCAST_ACCOUNT_TESTS=1 FORKCAST_LIVE_URL=http://127.0.0.1:<sample-port> npm run test:live
 # Optional, explicit live model calls using synthetic/public practice menus:
 npx playwright test --config playwright.ai.config.cjs
 ```
@@ -83,6 +87,9 @@ npx playwright test --config playwright.ai.config.cjs
 Coverage includes all eight views at 320/390/768/1440px, keyboard/mobile navigation, contrast checks, safe text rendering, photo validation, guest persistence/isolation, failed saves/imports/clears, stale revisions, CSRF/origin checks, body limits, and private-file denial. This is not a full accessibility, physical-device or Safari audit.
 
 ## Manual acceptance checklist
+
+Start with [the Step-5 account checklist](docs/step-5-manual-tests.md) for registration/sign-in/out, explicit guest transfer, independent browser sessions, stale tabs, expiry/revocation, offline transitions, recovery limits and preserved dining workflows. [The Step-5 contract](docs/step-5-contract.md) defines the identity and privacy boundaries; [the verification report](docs/step-5-verification.md) separates clean-source, real-account/browser, restart and local-handoff evidence.
+
 
 For the full end-to-end bug hunt after step 4, use [the comprehensive manual bug checklist](docs/manual-bug-checklist.md): startup, profiles/cravings, links/photos, long menus/import recovery, reviews, evidence/confirmation, ranking, concurrent/offline actions, clearing/isolation/persistence, and mobile/keyboard checks. [Step-4 verification](docs/step-4-verification.md) separates automated, live-service, restart and local-app handoff evidence.
 
@@ -112,9 +119,9 @@ Make feature changes on personal branches, test, then open a pull request into `
 
 ## Privacy, storage and deployment limits
 
-- In **server mode**, profiles, cravings, saved links, reviews and resized meal-review photos are stored in SQLite for this guest browser. They are not synced to other devices. Profile/craving data and the reviewed menu are sent to the text service only when you explicitly generate recommendations; photo extraction sends the menu image only. Only an explicit suggestion request sends bounded saved review notes to the text service; medical/dietary-context notes are conservatively excluded, not guaranteed safe by an automated classifier. Only confirmed tastes and supporting quotes are reused in future ranking. Meal-review photos are never sent to AI. Use sample notes and avoid private health information because the class service uses unencrypted HTTP. Original photo metadata is discarded by browser re-encoding.
+- In **server mode**, profiles, cravings, saved links, reviews and resized meal-review photos are stored in SQLite for the active guest or account workspace. Signing into the same account on another browser connected to this backend restores that workspace; separate local installations do not share databases. Profile/craving data and the reviewed menu are sent to the text service only when you explicitly generate recommendations; photo extraction sends the menu image only. Only an explicit suggestion request sends bounded saved review notes to the text service; medical/dietary-context notes are conservatively excluded, not guaranteed safe by an automated classifier. Only confirmed tastes and supporting quotes are reused in future ranking. Meal-review photos are never sent to AI. Use sample notes and avoid private health information because the class service uses unencrypted HTTP. Original photo metadata is discarded by browser re-encoding.
 - In **browser-only preview**, saved data stays in browser storage. Existing browser-only data never auto-uploads. An explicit import replaces this guest's server state, rather than merging it.
-- Guest cookies are bearer credentials, not accounts. The local cookie is HttpOnly/SameSite Strict and persists for up to 30 days. Clearing cookies starts another guest; it does not erase the old database record. Use Clear saved data first if deletion is intended. There is no account recovery yet.
+- Guest cookies are bearer credentials, not accounts. The local cookie is HttpOnly/SameSite Strict and persists for up to 30 days. Clearing cookies starts another guest; it does not erase the old database record. Use Clear saved data first if deletion is intended. Optional accounts use a separate HttpOnly/SameSite session cookie with seven-day server-side expiry and logout revocation. There is no email verification or password recovery yet.
 - SQLite and backups are not encrypted at rest. Keep the database private. `.env` and database files are ignored by Git and cannot be downloaded through the app's static routes. Unsaved forms may be lost on refresh; failure messages keep them on screen for retry.
 - A menu-photo preview is not a persisted meal-review photo. A resized menu image is analyzed only on explicit request, while original image bytes are not stored. Reviewed menu text/results and imported source URLs are stored. Bounded extracted public-source text and verified batch results are also cached in SQLite for explicit job retry; original downloaded document/image bytes are not stored. Clear saved data removes this guest's cached import jobs as well as its menu. Public links are fetched only when Read menu from link is explicitly clicked. No food-safety or religious-compliance guarantees are made. Verify ingredients, religious compliance and cross-contact with restaurant staff.
 - Docker/deployment configuration is prepared, **not deployed**. No host has been selected, actual deployed-host connectivity is unverified, and Docker could not be built/run here because Docker is not installed. A public host needs persistent storage, HTTPS, secure cookies, explicit allowed hosts, service access and further abuse/identity controls; see the backend guide.

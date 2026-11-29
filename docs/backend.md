@@ -1,6 +1,25 @@
-# ForkCast backend — step 2
+# ForkCast backend — step 5
 
-The Python/SQLite foundation now supports explicit menu-photo extraction, editable review and grounded recommendations. Accounts and preference learning are not implemented. The existing frontend is served from the same origin. Use sample data only. Guest cookies are bearer credentials, not authenticated accounts; anyone possessing a cookie can access that guest's draft. There is no account recovery, cross-device identity, encryption-at-rest, retention administrator, or public-production safety claim.
+The Python/SQLite app supports photo/public-menu extraction, editable review, grounded recommendations, confirmed-only preference learning, and optional email/password accounts. The existing frontend is served from the same origin. Use sample data only. Guest cookies are bearer credentials, not authenticated accounts; anyone possessing a cookie can access that guest's draft. Accounts restore the same server-owned workspace across independently signed-in browsers. There is no email verification/recovery service, cross-installation database sharing, encryption-at-rest, retention administrator, or public-production safety claim.
+
+## Step 5 account and identity boundary
+
+Schema 5 adds `accounts`, `auth_sessions` and persistent `auth_limits` while preserving existing guests/workflows/import jobs/personalization. Keep SQLite and backups private; account data is not encrypted at rest. No account/session token or password is included in a model payload.
+
+- `GET /api/auth/session` bootstraps `{account:null|{id,email,email_verified:false},workspace_nonce}` without AI. Expired/revoked auth cookies are cleared here explicitly; protected data APIs otherwise fail closed, not silently as a guest.
+- `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout` require JSON, `X-ForkCast-Request: 1`, exact same-origin Origin when supplied, and the current `X-ForkCast-Workspace` fingerprint. Successful responses use the same envelope. The fingerprint is not the raw session cookie or internal account-workspace credential.
+- Authenticated data reads/writes require that fingerprint; a stale tab's supplied guest fingerprint is also checked. Identity changes trigger a client reload/fence, never automatic AI retry or silent draft transfer. Existing anonymous clients without a fingerprint remain compatible, without gaining account access.
+- Registration may explicitly transfer the current guest's saved work into a NEW account with checked `state_revision`; the default is no transfer. It rotates workspace ownership and preserves canonical IDs/receipts atomically. Existing account sign-in never merges. Active/uncertain imports and stale transfer revisions are rejected.
+- Passwords are 15–128 characters, not trimmed/truncated, and use `argon2-cffi` Argon2id (`m=19456 KiB,t=2,p=1`) with fresh salts. Two nonblocking hashing slots per process limit concurrent hashing. Invalid credentials/validation errors do not echo passwords.
+- Random HttpOnly/SameSite-Strict server sessions last seven days; only token hashes are stored. Logout revokes that session and establishes a fresh guest; independently signed-in sessions can remain active. Workspace access is checked again during storage/worker operations so revocation cannot publish a late model result.
+- Persistent 15-minute throttles: login 40/IP and 10/identifier; register 20/IP and 5/identifier; logout 60/IP and 60/session identity. These are authentication bounds, not complete public abuse protection.
+- Account use outside local loopback development requires HTTPS and Secure cookies. Configure trusted reverse-proxy scheme/IP handling explicitly during the separate deployment stage. Do not blindly trust forwarded headers or expose a plaintext development account service.
+
+Emails are unverified identifiers. No email service, password recovery, social login, account deletion/administration, or public deployment is included. Clearing saved data clears the active workspace, not the account or someone else's workspace. Anonymous TTL cleanup excludes account workspaces. Account restoration across browsers requires the same backend/database, not separate teammates' local databases.
+
+See `docs/step-5-contract.md` and `docs/step-5-manual-tests.md`. Account-creation live tests are opt-in with `FORKCAST_ACCOUNT_TESTS=1` and must target an isolated disposable database; they leave synthetic account rows, not private user data. Ordinary guest/live tests do not create test accounts.
+
+Primary security/API references: OWASP Password Storage and Session Management cheat sheets; argon2-cffi stable `PasswordHasher` API documentation. These were checked directly; local implementation/testing is not a production security audit.
 
 ## Fresh clone / local development
 
@@ -42,7 +61,7 @@ Root `.env` is read without changing the process environment. Process environmen
 
 ## API and data contract
 
-- `GET /api/health`: `{ok:true,database:{ok:true,schema_version:4},services:{text:{configured:boolean},vision:{configured:boolean}},features:{menu_extraction:true,menu_import:true,recommendations:true,preference_learning:true}}`. Checks SQLite only; no guest creation. Database failure or unsupported newer schema returns 503.
+- `GET /api/health`: `{ok:true,database:{ok:true,schema_version:5},services:{text:{configured:boolean},vision:{configured:boolean}},features:{menu_extraction:true,menu_import:true,recommendations:true,preference_learning:true,accounts:true}}`. Checks SQLite only; no guest creation. Database failure or unsupported newer schema returns 503.
 - `GET /api/state`: `{state:{profile:{},mood:"",craving:"",feedback:[],menuUrl:""},revision:0}` for a new guest. Missing, malformed, unknown, or expired cookies create a fresh opaque guest here only.
 - `PUT /api/state`: JSON `{state:<entire validated state>,revision:<current integer>}`. Returns the saved envelope with revision incremented once.
 - `DELETE /api/state`: JSON `{revision:<current integer>}`. Returns the empty state with revision incremented once. Clears only this guest, not the database or other guests; retains the guest cookie.
@@ -98,7 +117,7 @@ docker run --rm --name forkcast -p 127.0.0.1:8014:8014 \
 
 The Python 3.12 slim image runs non-root with one worker. It copies an explicit application allowlist, never `.env` or the repo root. `/data` must remain writable by UID 10001; named volumes are preferred over unprepared bind mounts. Persist the whole `/data` volume through replacement/restart. The container health check uses `127.0.0.1`, which must remain in `FORKCAST_ALLOWED_HOSTS` alongside the public hostname.
 
-Place it behind an HTTPS reverse proxy, set Secure cookies true, restrict the externally accepted hostnames, configure trusted forwarded headers only from the actual proxy address, and keep the app port private. Uvicorn's forwarded-IP trust must be tailored to the selected proxy network; never blindly trust all sources. Origin validation needs the proxy-preserved original Host and trusted HTTPS scheme. Recheck health, cookies, persistence after restart, both CLI services, 403 cross-origin writes, and 409 conflicts from that host before claiming deployment readiness. This step does not add public-service abuse controls, login, or rate limiting.
+Place it behind an HTTPS reverse proxy, set Secure cookies true, restrict the externally accepted hostnames, configure trusted forwarded headers only from the actual proxy address, and keep the app port private. Uvicorn's forwarded-IP trust must be tailored to the selected proxy network; never blindly trust all sources. Origin validation needs the proxy-preserved original Host and trusted HTTPS scheme. Recheck health, cookies, persistence after restart, both CLI services, 403 cross-origin writes, and 409 conflicts from that host before claiming deployment readiness. Step 5 adds bounded authentication throttles and sessions, not a complete public-service abuse-management or deployment setup.
 
 Primary implementation references: FastAPI container/worker docs (`https://fastapi.tiangolo.com/deployment/docker/`, `https://fastapi.tiangolo.com/deployment/server-workers/`), HTTPX MockTransport (`https://www.python-httpx.org/advanced/transports/`), and SQLite WAL/PRAGMA references (`https://www.sqlite.org/wal.html`, `https://www.sqlite.org/pragma.html`).
 

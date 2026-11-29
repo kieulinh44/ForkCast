@@ -13,7 +13,7 @@ test('meal photos are optional and persist with reviews after reload', async ({ 
   await page.reload();
   const photo = page.getByAltText('Meal photo for Noodle bowl', { exact: true });
   await expect(photo).toBeVisible();
-  expect(await photo.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => photo.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
   await expect(page.locator('#feedback-list')).toContainText('Loved the herbs');
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Clear local drafts' }).click();

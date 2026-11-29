@@ -86,7 +86,7 @@ test('a stale live tab cannot overwrite another tab', async ({ page, context }) 
   await expect(page.locator('#toast')).toContainText('to this server');
   await second.getByLabel('Display name').fill('Stale unsaved version');
   await second.getByRole('button', { name: 'Save taste profile' }).click();
-  await expect(second.locator('#toast')).toContainText('Data changed in another tab');
+  await expect(second.locator('#toast')).toContainText('changed in another tab');
   await expect(second.getByLabel('Display name')).toHaveValue('Stale unsaved version');
   const saved = await (await page.request.get('/api/state')).json();
   expect(saved.state.profile.name).toBe('Newer saved version');
@@ -124,7 +124,7 @@ test('confirmed clear is persisted for this live guest', async ({ page }) => {
 test('server health exposes feature boundaries but no secrets or endpoints', async ({ page }) => {
   const response = await page.request.get('/api/health');
   const health = await response.json();
-  expect(health.features).toEqual({ menu_import: true, menu_extraction: true, recommendations: true, preference_learning: true });
+  expect(health.features).toEqual({ menu_import: true, menu_extraction: true, recommendations: true, preference_learning: true, accounts: true });
   expect(JSON.stringify(health)).not.toMatch(/api_key|base_url|dobolyi|Bearer/i);
   for (const path of ['/.env', '/.git/config', '/data/forkcast.sqlite3', '/backend/main.py']) expect((await page.request.get(path)).status()).toBe(404);
   await page.goto('/#system');

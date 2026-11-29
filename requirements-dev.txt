@@ -9,11 +9,17 @@ anyio==4.16.0
     #   fastapi
     #   httpx
     #   starlette
+argon2-cffi==25.1.0
+    # via -r requirements.in
+argon2-cffi-bindings==26.2.0
+    # via argon2-cffi
 certifi==2026.11.20
     # via
     #   -r requirements.in
     #   httpcore
     #   httpx
+cffi==2.1.1
+    # via argon2-cffi-bindings
 click==8.5.1
     # via uvicorn
 fastapi==0.165.0
@@ -42,6 +48,8 @@ pillow==13.0.0
     # via -r requirements.in
 pluggy==1.7.0
     # via pytest
+pycparser==3.12
+    # via cffi
 pydantic==2.14.4
     # via fastapi
 pydantic-core==2.50.5

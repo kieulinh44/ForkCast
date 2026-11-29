@@ -1,4 +1,4 @@
-"""Transactional schema-three migration and conservative connection settings."""
+"""Additive schema-five migration and conservative connection settings."""
 import sqlite3
 import os
 
@@ -15,7 +15,7 @@ def connect(settings):
         with db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version > 4:
+            if version > 5:
                 raise sqlite3.DatabaseError('Unsupported schema')
             if version == 0:
                 db.execute('CREATE TABLE IF NOT EXISTS guests (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, state TEXT NOT NULL, revision INTEGER NOT NULL, updated_at INTEGER NOT NULL)')
@@ -30,6 +30,12 @@ def connect(settings):
             if version < 4:
                 db.execute('CREATE TABLE personalization (guest_id TEXT PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE, revision INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL)')
                 db.execute('PRAGMA user_version=4')
+            if version < 5:
+                db.execute('CREATE TABLE accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, workspace_seed TEXT NOT NULL UNIQUE, workspace_id TEXT NOT NULL UNIQUE REFERENCES guests(id), created_at INTEGER NOT NULL)')
+                db.execute('CREATE TABLE auth_sessions (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER)')
+                db.execute('CREATE INDEX auth_sessions_account ON auth_sessions(account_id)')
+                db.execute('CREATE TABLE auth_limits (bucket TEXT PRIMARY KEY, started_at INTEGER NOT NULL, attempts INTEGER NOT NULL)')
+                db.execute('PRAGMA user_version=5')
         return db
     except BaseException:
         db.close()

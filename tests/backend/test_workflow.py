@@ -39,7 +39,7 @@ def test_v1_migration_preserves_guest_and_adds_workflow(tmp_path):
     assert c.get('/api/state').json() == {'state': state, 'revision': 4}
     assert c.get('/api/menu').json() == {'menu_revision': 0, 'state_revision': 4, 'menu': None, 'recommendations': None, 'context_changed': False}
     with sqlite3.connect(path) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 4
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 5
 
 def test_manual_review_roundtrip_isolation_and_clear(client):
     assert client.get('/api/menu').status_code == 403

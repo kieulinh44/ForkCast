@@ -14,10 +14,57 @@ def empty_state():
     return {'profile': {}, 'mood': '', 'craving': '', 'feedback': [], 'menuUrl': ''}
 
 
+class WorkspaceCredential(str):
+    """Internal bearer-shaped seed carrying a captured session into workers."""
+    session_hash: str
+    def __new__(cls, value, session_hash):
+        instance = super().__new__(cls, value)
+        instance.session_hash = session_hash
+        return instance
+
+
+class WorkspaceID(WorkspaceCredential):
+    pass
+
+
+def request_workspace(request):
+    return request.scope.get('forkcast.workspace', request.cookies.get('forkcast_guest'))
+
+
 def guest_id(cookie):
     if not cookie or not re.fullmatch(r'[A-Za-z0-9_-]{43}', cookie):
         return None
-    return hashlib.sha256(cookie.encode()).hexdigest()
+    ident = hashlib.sha256(cookie.encode()).hexdigest()
+    if isinstance(cookie, WorkspaceCredential):
+        return WorkspaceID(ident, cookie.session_hash)
+    return ident
+
+
+class SessionConnection:
+    """A request's auth check and storage operation share one SQLite lock.
+
+    Existing repositories explicitly BEGIN IMMEDIATE. A request-scoped guard
+    may already have begun; acknowledge that instruction without nesting it.
+    Worker-carried IDs recheck their original session under the same lock.
+    """
+    def __init__(self, db):
+        self.db = db
+
+    def __getattr__(self, name):
+        return getattr(self.db, name)
+
+    def execute(self, sql, parameters=()):
+        if sql.strip().upper() == 'BEGIN IMMEDIATE' and self.db.in_transaction:
+            return self.db.execute('SELECT 1')
+        for parameter in parameters:
+            if isinstance(parameter, WorkspaceID):
+                from fastapi import HTTPException
+                if not self.db.in_transaction:
+                    self.db.execute('BEGIN IMMEDIATE')
+                if not self.db.execute('SELECT 1 FROM auth_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>? AND s.revoked_at IS NULL AND a.workspace_id=?',
+                                       (parameter.session_hash, int(time.time()), str(parameter))).fetchone():
+                    raise HTTPException(401, 'Session expired; reload or sign in')
+        return self.db.execute(sql, parameters)
 
 
 @contextmanager
@@ -25,7 +72,15 @@ def connection(settings):
     db = connect(settings)
     try:
         with db:
-            yield db
+            from .auth import request_session
+            session_hash = request_session.get()
+            if session_hash:
+                from fastapi import HTTPException
+                db.execute('BEGIN IMMEDIATE')
+                if not db.execute('SELECT 1 FROM auth_sessions WHERE token_hash=? AND expires_at>? AND revoked_at IS NULL',
+                                  (session_hash, int(time.time()))).fetchone():
+                    raise HTTPException(401, 'Session expired; reload or sign in')
+            yield SessionConnection(db)
     finally:
         db.close()
 
@@ -40,7 +95,7 @@ def get_state(settings, cookie):
         cookie = secrets.token_urlsafe(32)
         state = empty_state()
         db.execute('INSERT INTO guests VALUES (?, ?, ?, ?, ?)', (guest_id(cookie), now + TTL, json.dumps(state), 0, now))
-        db.execute('DELETE FROM guests WHERE expires_at<=?', (now,))
+        db.execute('DELETE FROM guests WHERE expires_at<=? AND NOT EXISTS (SELECT 1 FROM accounts WHERE workspace_id=guests.id)', (now,))
         return {'state': state, 'revision': 0}, cookie
 
 

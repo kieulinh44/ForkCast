@@ -147,12 +147,18 @@
     const controller = new AbortController(); controllers.add(controller);
     const timer = setTimeout(() => controller.abort(), method === 'GET' ? 15000 : 100000);
     try {
-      const response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal: controller.signal, ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json', 'X-ForkCast-Request': '1' }, body: JSON.stringify(body) }) });
+      const identity = window.ForkCastAuth?.session?.workspace_nonce;
+      const response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal: controller.signal, headers: { ...(method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-ForkCast-Request': '1' }), ...window.ForkCastAuth?.headers() }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
+      window.ForkCastAuth?.assertWorkspace?.(identity);
+      window.ForkCastAuth?.requireReload?.(response.status);
       if (!response.ok) {
         const messages = { 404: 'Preference learning is not available on this server.', 409: 'Data changed in another tab. Reload before saving; your input is still here.', 403: 'Guest session expired. Reload before saving.', 413: 'Workspace is too large. Your photo and input are still here. Remove a photo and retry.', 422: 'Check field lengths, rating, and preference limits (50 total, 20 confirmed). Your input is still here.' };
         const error = Error(messages[response.status] || 'Request failed. Your input is still here.'); error.status = response.status; throw error;
       }
-      try { return await response.json(); } catch { throw Error('The server returned an invalid response. Your input is still here.'); }
+      let value;
+      try { value = await response.json(); } catch { throw Error('The server returned an invalid response. Your input is still here.'); }
+      window.ForkCastAuth?.assertWorkspace?.(identity);
+      return value;
     } catch (error) {
       if (error.status || error.message.startsWith('The server')) throw error;
       throw Error('Connection lost; the outcome is uncertain. Your input is still here. Refresh saved history before retrying; do not repeat an AI request automatically.');
@@ -226,8 +232,8 @@
   window.addEventListener('forkcast:saved', () => { if (!applying) { void refresh(); if (enabled) void refreshMenu(); } });
   window.addEventListener('forkcast:lock', () => {
     if (!enabled) return;
-    document.querySelectorAll('[data-personalization-control]').forEach(b => { b.disabled = app.busy; });
-    source.disabled = app.busy || !!editing;
+    document.querySelectorAll('[data-personalization-control]').forEach(b => { b.disabled = !app.ready || app.busy; });
+    source.disabled = !app.ready || app.busy || !!editing;
   });
   window.addEventListener('forkcast:review-dish', async event => {
     if (!enabled || app.busy) return;

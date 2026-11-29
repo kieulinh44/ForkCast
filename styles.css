@@ -199,6 +199,17 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
 
 /* The dining journey is primary; profile and history are supporting destinations. */
+/* Optional account controls reuse diner surfaces without adding a dining step. */
+#account-toggle { flex-shrink: 0; font-size: 12px; padding: 8px 12px; }
+.account-panel { overflow-wrap: anywhere; border-top: 4px solid var(--accent); }
+.account-panel .section-heading { margin-top: 0; }
+.account-panel small, #account-help { color: var(--muted); font-size: 13px; }
+.account-transfer { display: flex; align-items: flex-start; gap: 12px; }
+.account-transfer input { flex: 0 0 22px; width: 22px; height: 22px; min-height: 22px; padding: 0; margin: 3px 0 0; }
+#account-modes { margin-bottom: 22px; }
+#account-message { margin: 18px 0 0; font-weight: 700; }
+#account-message:empty { display: none; }
+@media (max-width: 640px) { #account-toggle { margin-left: auto; min-height: 44px; } .account-panel .empty-actions { gap: 12px; } }
 .main-nav .nav-secondary { font-weight: 400; }
 .main-nav .nav-secondary[data-view="profile"] { margin-left: auto; }
 .flow-progress { margin: 0 0 26px; }

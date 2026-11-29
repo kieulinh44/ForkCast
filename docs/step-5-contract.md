@@ -1,0 +1,41 @@
+# Step 5 contract — built-in accounts
+
+Authorized: email/password account creation, sign in/out, returning-user workspace, retained anonymous guest mode, explicit optional transfer of current guest work into a NEW account only, realistic session security. No social login, email verification/reset service, public deployment, account administration or commit/push. Existing Corner Diner and all dining functionality remain. Emails are unverified identifiers; do not show working recovery links.
+
+## Fixed frontend/API interface
+
+- GET `/api/auth/session`: `{account:null|{id:string,email:string,email_verified:false}, workspace_nonce:string}`. Nonce is an opaque non-credential fingerprint for the currently resolved session/guest, not the raw cookie/workspace bearer token. Anonymous bootstrap may establish the existing guest cookie, no AI. On expired/revoked auth cookie, this explicit bootstrap clears the auth cookie and returns a clean/resolved guest, never old account data.
+- POST `/api/auth/register`: `{email,password,transfer_guest:boolean,state_revision:integer}`. Transfer defaults false and must be explicit. Register creates a new account and fresh auth session; transfers only current guest after exact revision/active-job checks. No existing account overwrite/merge.
+- POST `/api/auth/login`: `{email,password}`. Replaces/rotates the current auth session and resolves the account's own existing workspace; never imports/merges current guest data. If already signed in, UI requires sign out first; backend can reject identity switch rather than silently merge.
+- POST `/api/auth/logout`: `{}`. Revoke current session on server, delete session cookie and return guest session envelope. No account deletion. Other independently signed-in sessions can remain active.
+- All three POSTs require same existing `X-ForkCast-Request: 1`, exact same-origin checks and JSON. Include `X-ForkCast-Workspace: <workspace_nonce>` on frontend requests after bootstrap, including login/register/logout. These three responses have the same session-envelope shape as GET session.
+- 401 invalid credentials/session; 409 identity/revision/transfer conflict or existing account with a generic account-creation failure; 422 generic invalid input; 429 throttled. Never return password/hash/session token/workspace bearer seed. Do not echo invalid password in validation errors/logs.
+- Health adds `features.accounts:true`; schema additive version 5. Test legacy version assertions appropriately while preserving old migrations.
+
+## Authorization integration
+
+Existing data APIs use guest-cookie-shaped internal workspace ownership throughout storage, workflow, personalization and import jobs. Keep those protections and strict schemas. Authenticated requests must resolve to an account-owned workspace WITHOUT returning its raw internal workspace credential to the browser; simply mapping an anonymous bearer cookie to an account is unsafe. Never accept the old guest cookie as an authenticated credential after transfer.
+
+Use server-side random sessions with only hashed session tokens in SQLite, HttpOnly/SameSite cookies, Secure when configured, expiry and rotation on authentication/logout. No JWT/localStorage credentials. Account workspaces must not be pruned by anonymous guest expiry cleanup.
+
+For data APIs, a present but invalid auth cookie fails closed (401), not silent guest writes. `/api/auth/session` is the explicit recovery/bootstrap exception. Authenticated data APIs require matching X-ForkCast-Workspace; guest requests with that header must also match current guest. Legacy anonymous API requests without header remain compatible. Exempt only public health/auth bootstrap/static assets. Nonce must change across authentication/logout/session rotation so a stale tab cannot write/read B's account using A's old form even if revisions match. Ongoing requests captured for A must never publish into B. Review long-running inference/import completion and transfer-versus-write races.
+
+On optional new-account transfer, rotate ownership, atomically preserve profile/craving/links/photos/menu/results/canonical history/evidence/preferences, revoke/delete obsolete anonymous ownership, and preserve canonical dish/review IDs and referential integrity. Reject active/uncertain import transfer rather than moving a running worker behind its back. Preserve terminal job receipts consistently (embedded guest_id must not retain old ownership). No data change on failed registration or canceled choice.
+
+Security: use argon2-cffi Argon2id (OWASP minimum m=19456 KiB,t=2,p=1 or stronger), per-password salts, 15–128-character passwords without trimming/truncation, bounded email/body lengths, parameterized SQL, bounded parallel hashing. Rate limit login/register by source IP and normalized identifier with concurrency-safe persistent counters; don't trust arbitrary forwarded IPs. Keep error messages generic; dummy hash verification for unknown login email. Require HTTPS/Secure outside local loopback development. No model calls or external email on auth.
+
+## Frontend
+
+Add accessible diner-style account entry/status/panel (not a new forced step in craving flow). Password controls use appropriate autocomplete; no tokens/passwords stored in browser storage or diagnostic output. A password should not become retained dining data. Guest mode remains usable; local static preview honestly disables account actions.
+
+Expose `window.ForkCastAuth` with an initialization promise/session and `headers()` returning the workspace header when initialized, plus a transport helper if useful. Load auth.js before app.js/menu-flow.js/personalization.js; integrate health-gated bootstrap in server-state.initialize after health and BEFORE first /api/state. In Node unit tests without window.ForkCastAuth, legacy initialization stays compatible. Only bootstrap when health.features.accounts is true. Network/invalid bootstrap fails established server initialization, not browser-local fallback.
+
+All independent data fetch helpers in server-state.js, menu-flow.js, personalization.js attach that same identity header dynamically. Include header in cancel/check/import polling paths too. Auth actions use shared app busy guard, block during pending writes/photos/import, and warn about unsaved edits before successful identity transition. On successful login/register/logout perform a full reload into the new server-owned context so old in-flight/UI/editor state cannot cross identities; failure preserves current dining drafts, shows accurate error, and re-enables controls. Session-expired/identity-conflict messages require explicit reload/sign-in, never automatic AI retry or save. No automatic guest import on sign-in. Transfer checkbox only on create-account, unchecked.
+
+## Ownership during implementation
+
+Backend agent owns backend/auth*.py, backend/main.py, backend/main_db.py, backend/config.py, backend/storage.py as necessary, new/adjusted backend auth tests and schema assertions, requirements.in/requirements*.txt. Frontend agent owns auth.js, app.js/server-state.js/menu-flow.js/personalization.js/index.html/styles.css, new auth UI/JS tests, scripts/preview.py,Dockerfile,.dockerignore for asset packaging. Parent owns contract/docs/live integration/clean-source/review/handoff. Do not edit each other's files or .env/private DB, operate existing servers/ports, call models, stage/commit/push. Use isolated scratch databases and unique Playwright output directories. Patch environment BEFORE importing backend.main (global app import can migrate default DB).
+
+## Acceptance
+
+Strict vertical RED/GREEN per behavior. Test register/login/logout, restored workspace in independent browser and process restart, wrong/duplicate/invalid credentials, hashing/no plaintext, cookie flags/rotation/revocation/expiry, throttling under concurrent attempts, origin/CSRF/body limits, data isolation across all endpoints/jobs/learning, guest opt-in transfer preserving all data and rejecting active/stale work, old guest invalidation, stale tabs even with equal revisions, failed transitions retaining drafts and static fallback. Parent verifies fresh dependency setup and existing full suites; no physical-device/production security certification claim. Provide detailed manual bug checklist with sample users and destructive checks last.

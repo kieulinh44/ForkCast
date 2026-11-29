@@ -11,6 +11,7 @@
 <script src="state.js" defer>
 </script>
 <script src="server-state.js" defer></script>
+<script src="auth.js" defer></script>
 <script src="app.js" defer>
 </script>
 <script src="menu-flow.js" defer></script>
@@ -27,6 +28,7 @@
 <button id="nav-toggle" class="secondary nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu <span aria-hidden="true">☰</span>
 </button>
 <span class="header-note">Your next favorite is out there.</span>
+<button id="account-toggle" class="secondary" type="button" aria-expanded="false" aria-controls="account-panel">Account</button>
 </div>
 <nav id="main-nav" class="main-nav" aria-label="Main navigation">
 <button class="nav-item" data-view="overview">Home</button>
@@ -49,6 +51,20 @@
 </span>UI preview · No AI connected</span>
 </div>
 <main id="main" tabindex="-1">
+<aside id="account-panel" class="panel account-panel" aria-labelledby="account-title" hidden>
+<div class="section-heading"><h2 id="account-title">Your account · optional</h2><button id="account-close" class="text-button" type="button">Close account panel</button></div>
+<p id="account-status" role="status">Checking account availability…</p>
+<p id="account-help" class="muted">Keep using guest mode, or sign in to your saved workspace. Signing in never merges guest work. Emails are unverified identifiers; email verification and password recovery are not available. Local development: use sample credentials, not a reused password.</p>
+<div id="account-modes" class="empty-actions"><button id="account-login-mode" class="secondary" type="button" aria-pressed="true">Sign in</button><button id="account-register-mode" class="secondary" type="button" aria-pressed="false">Create account</button></div>
+<form id="account-form" class="form-grid">
+<label>Email<input id="account-email" name="email" type="email" autocomplete="username" maxlength="254" required></label>
+<label>Password<input id="account-password" name="password" type="password" autocomplete="current-password" minlength="15" maxlength="128" required aria-describedby="account-password-help"><small id="account-password-help">15–128 characters. Spaces are kept exactly as entered.</small></label>
+<label id="account-transfer-label" class="account-transfer full" hidden><input id="account-transfer" type="checkbox">Transfer this guest’s saved dining work into my NEW account. Unchecked starts a separate empty account; unsaved edits are not transferred.</label>
+<div class="empty-actions full"><button id="account-submit" class="primary" type="submit">Sign in</button></div>
+</form>
+<button id="account-logout" class="secondary" type="button" hidden>Sign out</button>
+<p id="account-message" role="status" aria-live="polite"></p>
+</aside>
 <aside id="storage-banner" class="notice migration-notice" role="status" hidden><strong>A browser-only draft is available.</strong><p>It has not been sent to the server. Importing it will replace the saved data for this guest browser.</p><div class="empty-actions"><button class="secondary" id="import-local" type="button">Import browser-only draft</button><button class="text-button" id="dismiss-import" type="button">Not now</button></div></aside>
 <section id="view-overview" class="view" aria-labelledby="overview-title">
 <div class="hero">
@@ -406,7 +422,7 @@
 <p>Future suggestions will be yours to confirm, edit, or remove. Learned preferences will never override your explicit allergies, dietary restrictions, or religious requirements.</p>
 </div>
 </section>
-<section id="view-system" class="view" hidden aria-labelledby="system-title"><p class="eyebrow">CONNECTION / FEATURE STATUS</p><h1 id="system-title">Connection &amp; storage</h1><p class="lede">Check where your data is saved and whether the app server is ready. This is not a live AI availability check.</p><div class="panel"><h2>Current connection</h2><dl class="system-status-list"><div><dt>App server</dt><dd id="server-health">Checking…</dd></div><div><dt>SQLite database</dt><dd id="database-health">Checking…</dd></div><div><dt>Text service</dt><dd id="text-health">Not checked</dd></div><div><dt>Vision service</dt><dd id="vision-health">Not checked</dd></div><div><dt>AI features</dt><dd id="features-health">Menu reading, recommendations, and preference learning are not connected.</dd></div></dl><button class="secondary" id="refresh-status" type="button">Refresh connection status</button><p id="connection-message" class="muted" role="status"></p></div><div class="info-row"><h2>Your guest workspace</h2><p id="guest-storage-description">Saved data is isolated to this guest browser. There are no accounts or cross-device syncing yet.</p><p>In server mode, clearing browser cookies creates a new guest workspace; it does not erase the old server record. Use Clear saved data before clearing cookies if you want to remove your saved details.</p><h2>Deployment &amp; course services</h2><p>This project is not deployed yet. Configuration is not proof that a service can be reached. Run the documented server-side endpoint check locally and again from the chosen deployment host.</p><p class="safety">The saved class services use unencrypted HTTP. Use sample data during testing. This screen makes no AI calls and sends no menu photos or dietary details to a model.</p></div></section>
+<section id="view-system" class="view" hidden aria-labelledby="system-title"><p class="eyebrow">CONNECTION / FEATURE STATUS</p><h1 id="system-title">Connection &amp; storage</h1><p class="lede">Check where your data is saved and whether the app server is ready. This is not a live AI availability check.</p><div class="panel"><h2>Current connection</h2><dl class="system-status-list"><div><dt>App server</dt><dd id="server-health">Checking…</dd></div><div><dt>SQLite database</dt><dd id="database-health">Checking…</dd></div><div><dt>Text service</dt><dd id="text-health">Not checked</dd></div><div><dt>Vision service</dt><dd id="vision-health">Not checked</dd></div><div><dt>AI features</dt><dd id="features-health">Menu reading, recommendations, and preference learning are not connected.</dd></div></dl><button class="secondary" id="refresh-status" type="button">Refresh connection status</button><p id="connection-message" class="muted" role="status"></p></div><div class="info-row"><h2 id="workspace-storage-title">Your workspace</h2><p id="guest-storage-description">Saved data is isolated to this guest browser. There are no accounts or cross-device syncing yet.</p><p>In server mode, clearing browser cookies creates a new guest workspace; it does not erase the old server record. Use Clear saved data before clearing cookies if you want to remove your saved details.</p><h2>Deployment &amp; course services</h2><p>This project is not deployed yet. Configuration is not proof that a service can be reached. Run the documented server-side endpoint check locally and again from the chosen deployment host.</p><p class="safety">The saved class services use unencrypted HTTP. Use sample data during testing. This screen makes no AI calls and sends no menu photos or dietary details to a model.</p></div></section>
 <footer class="footer">
 <div>
 <a class="footer-brand" href="#overview">ForkCast</a>

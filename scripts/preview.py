@@ -9,6 +9,7 @@ PUBLIC_FILES = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
     '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
+    '/auth.js': ('auth.js', 'text/javascript; charset=utf-8'),
     '/menu-flow.js': ('menu-flow.js', 'text/javascript; charset=utf-8'),
     '/personalization.js': ('personalization.js', 'text/javascript; charset=utf-8'),
     '/state.js': ('state.js', 'text/javascript; charset=utf-8'),

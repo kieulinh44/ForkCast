@@ -22,9 +22,13 @@
       const timer = setTimeout(() => controller.abort(), 15000);
       let response;
       try {
-        response = await fetcher(path, { credentials: 'same-origin', cache: 'no-store', ...options, signal: controller.signal });
+        const identity = root.ForkCastAuth?.session?.workspace_nonce;
+        response = await fetcher(path, { credentials: 'same-origin', cache: 'no-store', ...options, headers: { ...options.headers, ...root.ForkCastAuth?.headers() }, signal: controller.signal });
+        root.ForkCastAuth?.assertWorkspace?.(identity);
+        root.ForkCastAuth?.requireReload?.(response.status);
         if (!response.ok) {
           const messages = {
+            401: 'Session expired. Reload to reconnect or sign in; your current input is still here.',
             403: 'Your guest session expired. Reload before saving; your current input is still here.',
             409: 'Data changed in another tab. Reload before saving; your current input is still here.',
             413: 'This workspace is too large to save. Remove a meal photo and retry.',
@@ -35,8 +39,11 @@
           error.status = response.status;
           throw error;
         }
-        try { return await response.json(); }
+        let value;
+        try { value = await response.json(); }
         catch { throw new Error('The server returned an invalid response. Your current input is still here.'); }
+        root.ForkCastAuth?.assertWorkspace?.(identity);
+        return value;
       } catch (error) {
         if (error && (error.status || error.message.startsWith('The server returned'))) throw error;
         throw new Error('Cannot reach the server. Your current input is still here; no changes were saved.');
@@ -50,6 +57,7 @@
           throw error;
         }
         if (!health.ok || !health.database || health.database.ok !== true) throw new Error('The server returned an unavailable database. Reload before saving.');
+        if (health.features?.accounts === true && root.ForkCastAuth) await root.ForkCastAuth.bootstrap();
         const envelope = validate(await request('/api/state'));
         mode = 'server';
         return envelope;

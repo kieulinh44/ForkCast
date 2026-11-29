@@ -231,7 +231,10 @@
     if (followingJob || path.includes('/import-jobs')) jobRequests.add(controller);
     const timer = setTimeout(() => controller.abort(), path.includes('/import-jobs') && method === 'GET' ? 10000 : path === '/api/menu/import' ? 125000 : 100000);
     try {
-      const response = await fetch(path, { method, credentials:'same-origin', cache:'no-store', signal:controller.signal, ...(body ? { headers:{'Content-Type':'application/json','X-ForkCast-Request':'1'}, body:JSON.stringify({...body, ...(revisions ? {menu_revision:envelope.menu_revision, state_revision:app.revision} : {})}) } : {}) });
+      const identity = window.ForkCastAuth?.session?.workspace_nonce;
+      const response = await fetch(path, { method, credentials:'same-origin', cache:'no-store', signal:controller.signal, headers:{...(body ? {'Content-Type':'application/json','X-ForkCast-Request':'1'} : {}), ...window.ForkCastAuth?.headers()}, ...(body ? { body:JSON.stringify({...body, ...(revisions ? {menu_revision:envelope.menu_revision, state_revision:app.revision} : {})}) } : {}) });
+      window.ForkCastAuth?.assertWorkspace?.(identity);
+      window.ForkCastAuth?.requireReload?.(response.status);
       if (!response.ok && response.status === 404) { const error = new Error('Menu reading is unavailable on this server.'); error.status = 404; throw error; }
       if (!response.ok && path === '/api/menu/import' && response.status !== 409) {
         const explanation = {
@@ -249,7 +252,9 @@
         error.status = response.status;
         throw error;
       }
-      return await response.json();
+      const value = await response.json();
+      window.ForkCastAuth?.assertWorkspace?.(identity);
+      return value;
     } catch (error) { if (error.name === 'AbortError') throw new Error('Request timed out. Your previous work is still here; retry.'); if (error instanceof SyntaxError) throw new Error('The server returned an invalid response. Your previous work is still here; retry.'); throw error; }
     finally { clearTimeout(timer); jobRequests.delete(controller); }
   }
@@ -302,6 +307,7 @@
         return result;
       } catch(error) {
         if (version !== epoch) return;
+        if ([401,403,409].includes(error.status)) throw error;
         if (error.status === 404) return {job:null};
         reconnectingJob = true;
         importMessage('Import status is unavailable. The import may still be running; conflicting changes remain locked. Checking again in 2 seconds, or choose Check import status. No new AI request will be started.');
@@ -468,7 +474,7 @@
     expanded = catalog.keys().next().value;renderCatalog();changed();$('menu-dishes').querySelector('[data-field=name]').focus();
   });
   $('clear-menu').addEventListener('click', async () => {
-    if (app.busy || !confirm('Clear this guest’s menu and recommendations? Saved profile and craving are kept.')) return;
+    if (app.busy || !confirm('Clear this workspace’s menu and recommendations? Saved profile, craving, and any account are kept.')) return;
     await operate('/api/menu','DELETE',{},'Clearing menu…');
   });
   $('add-dish').addEventListener('click', () => {
