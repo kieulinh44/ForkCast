@@ -15,7 +15,7 @@ def connect(settings):
         with db:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version > 3:
+            if version > 4:
                 raise sqlite3.DatabaseError('Unsupported schema')
             if version == 0:
                 db.execute('CREATE TABLE IF NOT EXISTS guests (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, state TEXT NOT NULL, revision INTEGER NOT NULL, updated_at INTEGER NOT NULL)')
@@ -27,6 +27,9 @@ def connect(settings):
                 db.execute("CREATE UNIQUE INDEX import_jobs_active_guest ON import_jobs(guest_id) WHERE status IN ('queued','running','cancelling')")
                 db.execute('CREATE INDEX import_jobs_guest ON import_jobs(guest_id, created_at)')
                 db.execute('PRAGMA user_version=3')
+            if version < 4:
+                db.execute('CREATE TABLE personalization (guest_id TEXT PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE, revision INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL)')
+                db.execute('PRAGMA user_version=4')
         return db
     except BaseException:
         db.close()

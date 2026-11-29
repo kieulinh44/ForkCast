@@ -94,7 +94,10 @@ test('a stale live tab cannot overwrite another tab', async ({ page, context }) 
 });
 
 test('offline saves keep the craving and do not advance, then online retry works', async ({ page, context }) => {
+  const startupCheck = page.waitForResponse(response => new URL(response.url()).pathname === '/api/menu/import-jobs/active');
   await page.goto('/#mood');
+  await startupCheck;
+  await expect.poll(() => page.evaluate(() => window.ForkCastApp?.ready && !window.ForkCastApp.busy)).toBe(true);
   await page.getByLabel("Or tell us what you're craving").fill('Sample warm noodles');
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Save craving & continue' }).click();
@@ -121,7 +124,7 @@ test('confirmed clear is persisted for this live guest', async ({ page }) => {
 test('server health exposes feature boundaries but no secrets or endpoints', async ({ page }) => {
   const response = await page.request.get('/api/health');
   const health = await response.json();
-  expect(health.features).toEqual({ menu_import: true, menu_extraction: true, recommendations: true, preference_learning: false });
+  expect(health.features).toEqual({ menu_import: true, menu_extraction: true, recommendations: true, preference_learning: true });
   expect(JSON.stringify(health)).not.toMatch(/api_key|base_url|dobolyi|Bearer/i);
   for (const path of ['/.env', '/.git/config', '/data/forkcast.sqlite3', '/backend/main.py']) expect((await page.request.get(path)).status()).toBe(404);
   await page.goto('/#system');

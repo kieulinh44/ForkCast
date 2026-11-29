@@ -82,7 +82,11 @@
       health = checked;
       return health;
     }
-    return { initialize, save, clear, checkHealth, get mode() { return mode; }, get revision() { return revision; }, get health() { return health; } };
+    function acceptExternal(envelope) {
+      if (mode !== 'server') throw new Error('Server storage is not ready. Reload before saving.');
+      return validate(envelope);
+    }
+    return { initialize, save, clear, checkHealth, acceptExternal, get mode() { return mode; }, get revision() { return revision; }, get health() { return health; } };
   }
   const api = { create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

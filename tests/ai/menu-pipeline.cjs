@@ -30,7 +30,7 @@ test('actual Qwen photo extraction and DeepSeek recommendations remain grounded 
     workflow = await response.json();
     expect(workflow.menu.reviewed).toBe(true);
     response = await page.request.post('/api/recommendations', { headers, timeout: 120000, data: { menu_revision: workflow.menu_revision, state_revision: state.revision } });
-    expect(response.status(), 'Actual text recommendations should succeed').toBe(200);
+    expect(response.status(), 'Actual text recommendations should succeed: ' + await response.text()).toBe(200);
     workflow = await response.json();
     const recommendations = workflow.recommendations;
     expect(recommendations.items.length).toBeGreaterThan(0);

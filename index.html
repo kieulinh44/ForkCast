@@ -14,6 +14,7 @@
 <script src="app.js" defer>
 </script>
 <script src="menu-flow.js" defer></script>
+<script src="personalization.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -344,7 +345,7 @@
 <h1 id="feedback-title">Meal history &amp; feedback</h1>
 <p class="lede">After your meal, rate a dish you ordered and keep notes or a photo here. Your reviews will help inform future recommendations when preference learning is connected.</p>
 <form id="feedback-form" class="panel form-grid">
-<label>Dish name<input name="dish" required maxlength="120" placeholder="What did you order?">
+<label>Dish name<input name="dish" required maxlength="200" placeholder="What did you order?">
 </label>
 <label>Your rating<select name="rating" required>
 <option value="">Choose a rating</option>
@@ -355,7 +356,7 @@
 <option value="1">1 — Wouldn't order again</option>
 </select>
 </label>
-<label class="full">Your notes<textarea name="notes" maxlength="1000" placeholder="Flavor, portion, spice, or anything to remember">
+<label class="full">Your notes<textarea name="notes" maxlength="5000" placeholder="Flavor, portion, spice, or anything to remember">
 </textarea>
 </label>
 <fieldset class="full meal-photo-field">

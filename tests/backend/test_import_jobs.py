@@ -176,7 +176,7 @@ def test_v2_migration_is_additive(tmp_path):
         db.execute('INSERT INTO workflows VALUES (?,?,?,?,?)',('retained',9,'{"items":[]}',None,None))
         db.execute('PRAGMA user_version=2')
     with connection(Settings(db_path=path)) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0]==3
+        assert db.execute('PRAGMA user_version').fetchone()[0]==4
         assert db.execute('SELECT revision FROM guests').fetchone()[0]==7
         assert db.execute('SELECT revision FROM workflows').fetchone()[0]==9
         assert db.execute('SELECT count(*) FROM import_jobs').fetchone()[0]==0
@@ -263,7 +263,7 @@ def test_remote_image_job_uses_validated_vision_and_caches_no_bytes(api):
 
 
 def test_health_reports_migrated_schema(api):
-    assert api.get('/api/health').json()['database']['schema_version']==3
+    assert api.get('/api/health').json()['database']['schema_version']==4
 
 
 def test_processed_page_waits_for_all_its_chunks():

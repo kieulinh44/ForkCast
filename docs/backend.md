@@ -42,7 +42,7 @@ Root `.env` is read without changing the process environment. Process environmen
 
 ## API and data contract
 
-- `GET /api/health`: `{ok:true,database:{ok:true,schema_version:3},services:{text:{configured:boolean},vision:{configured:boolean}},features:{menu_extraction:true,menu_import:true,recommendations:true,preference_learning:false}}`. Checks SQLite only; no guest creation. Database failure or unsupported newer schema returns 503.
+- `GET /api/health`: `{ok:true,database:{ok:true,schema_version:4},services:{text:{configured:boolean},vision:{configured:boolean}},features:{menu_extraction:true,menu_import:true,recommendations:true,preference_learning:true}}`. Checks SQLite only; no guest creation. Database failure or unsupported newer schema returns 503.
 - `GET /api/state`: `{state:{profile:{},mood:"",craving:"",feedback:[],menuUrl:""},revision:0}` for a new guest. Missing, malformed, unknown, or expired cookies create a fresh opaque guest here only.
 - `PUT /api/state`: JSON `{state:<entire validated state>,revision:<current integer>}`. Returns the saved envelope with revision incremented once.
 - `DELETE /api/state`: JSON `{revision:<current integer>}`. Returns the empty state with revision incremented once. Clears only this guest, not the database or other guests; retains the guest cookie.
@@ -147,3 +147,16 @@ The job path supports larger bounded documents and page-by-page selectable-text 
 Original downloaded bytes are not stored. Bounded extracted public text and verified results are cached privately in SQLite to retry only failed/unattempted work. This cache and backups are not encrypted at rest. Global import slots and per-guest model locks span the job; network/model work never holds a database transaction. Final publication atomically checks the original guest/state/menu revisions and cancellation flag.
 
 Run the large-menu manual checklist separately from older checkpoint checklists. Executed evidence belongs in `docs/large-menu-verification.md`; passing an earlier stage does not verify the extension.
+
+
+## Step 4: review-linked soft preferences
+
+Schema 4 adds a foreign-key-cascaded `personalization` table with guest-owned canonical reviews, evidence-backed preferences, and an independent revision. The existing guest-state feedback array remains a legacy-shaped mirror; unchanged entries preserve canonical IDs/source snapshots across older-client state saves. A new menu does not rewrite a past meal's snapshot.
+
+See `docs/step-4-contract.md` for endpoint payloads and lifecycle. All new mutations check both guest-state and personalization revisions. Linked review creation additionally checks the current reviewed menu revision/item; client-supplied provenance is not accepted. Review edits/deletes invalidate derived tastes. Reset preferences preserves reviews; clearing history removes its derived tastes. Clear-all, expiry, model failure and stale responses cannot resurrect deleted journal data.
+
+Explicit analysis sends only bounded eligible saved note text to the existing text service, never meal photos or hard-profile fields. Proposed terms and evidence must be literal source substrings tied to provided review IDs. Sensitive-context checks apply to the complete originating note, not just a model-chosen excerpt. Pending suggestions do not affect ranking. Explicit confirmation/editing updates the active taste context; likes/avoidance remain soft and do not override deterministic explicit restrictions.
+
+Model work is guarded per guest, bounded and outside database transactions; the original versions are rechecked before persisting late results. Lazy legacy initialization must be atomic with its guest snapshot, including concurrent first reads, clear and legacy replacement. Backend health now reports schema 4 and implemented preference learning, not live model availability. The public JavaScript module is allowlisted; backend sources and stored data remain private.
+
+Use the step-4 manual checklist and executed verification report alongside earlier regression checklists. Clean-source setup, live-service samples, and physical-device/deployment checks are different kinds of evidence.

@@ -108,6 +108,7 @@ function renderSummary() {
   document.getElementById('menu-status').textContent = hasPhoto ? 'Photo preview · not read' : (menuUrls.length ? linkStatus : 'Add a restaurant menu');
 }
 function renderFeedback() {
+  if (window.ForkCastPersonalization?.enabled) return window.ForkCastPersonalization.renderReviews();
   const list = document.getElementById('feedback-list');
   list.replaceChildren();
   const entries = draft.feedback.filter(entry => entry && typeof entry.dish === 'string' && typeof entry.notes === 'string' && Number.isInteger(entry.rating) && entry.rating >= 1 && entry.rating <= 5);
@@ -178,6 +179,7 @@ document.getElementById('feedback-form').addEventListener('submit', async event 
   event.preventDefault();
   if (!storageReady || saveBusy) return notify('Please wait for storage to be ready before saving.');
   if (mealPhotoProcessing) return notify('Please wait while your photo is prepared.');
+  if (window.ForkCastPersonalization?.enabled) return;
   const feedbackForm = event.currentTarget;
   const data = new FormData(feedbackForm);
   const dish = data.get('dish').trim();
@@ -488,11 +490,17 @@ function updateStorageLabels() {
   document.getElementById('clear-data').textContent = 'Clear saved data';
   document.querySelector('#profile-form .form-footer p').textContent = 'Saved to SQLite for this guest browser. No accounts or cross-device sync yet.';
   document.querySelector('#mood-form .form-footer p').textContent = 'This saves your craving to the server, then opens the restaurant-menu step.';
-  document.querySelector('#feedback-form .form-footer p').textContent = 'Review and resized meal photo save to this server for this guest browser. Preference learning is not connected.';
+  const learning = serverClient.health?.features?.preference_learning === true;
+  document.querySelector('#feedback-form .form-footer p').textContent = learning ? 'Review and resized meal photo save to this guest workspace. Suggest preferences explicitly from saved notes; saving does not run AI.' : 'Review and resized meal photo save to this server for this guest browser. Preference learning is not connected.';
+  if (learning) {
+    document.querySelector('#view-feedback .lede').textContent = 'Rate a dish you ordered and keep notes or a photo here. Explicitly suggest soft tastes from saved notes, then confirm which ones future recommendations may use. Your taste profile stays separate.';
+    document.querySelector('#view-preferences .lede').textContent = 'Turn saved meal notes into soft taste suggestions only when you ask. Review the evidence and confirm what fits. You stay in charge.';
+    document.querySelector('#view-preferences .info-row p').textContent = 'Confirm, edit, or remove suggested tastes. Learned preferences never override explicit allergies, dietary restrictions, or religious requirements, and never change your profile automatically.';
+  }
   document.getElementById('meal-photo-help').textContent = 'One JPEG, PNG, or WebP photo up to 10 MB. The app resizes it before saving with your review to the server. Original photo metadata is not retained. Meal photos are not sent to an AI service.';
   document.querySelector('#view-feedback .section-heading .muted').textContent = 'Saved to this guest workspace';
   document.getElementById('menu-link-help').textContent = 'Paste a public menu URL or restaurant homepage. Read menu from link imports it only when clicked. Save menu link keeps a bookmark separately; it does not read the website.';
-  document.querySelector('#view-overview .preview-note p').textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. Photo analysis uses Qwen; ranking uses DeepSeek. Configuration does not guarantee availability. Public menu links can be read explicitly; learning is not connected.';
+  document.querySelector('#view-overview .preview-note p').textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. Photo analysis uses Qwen; ranking uses DeepSeek. Configuration does not guarantee availability. Public menu links can be read explicitly; ' + (learning ? 'review-note preference suggestions run only when requested, and only confirmed tastes affect recommendations.' : 'learning is not connected.');
 }
 async function initializePersistence() {
   lockSavedForms(true);
@@ -532,7 +540,8 @@ document.getElementById('dismiss-import').addEventListener('click', () => {
 function renderSystemStatus() {
   const connected = storageMode === 'server' && !lastConnectionError;
   const health = serverClient.health;
-  document.getElementById('features-health').textContent = connected && health.features && (health.features.menu_extraction || health.features.menu_analysis || health.features.recommendations) ? 'Explicit photo analysis, public website menu reading, and reviewed-menu recommendations are implemented. Availability is not checked here. Preference learning is not connected.' : 'Menu reading and recommendations are unavailable here. Preference learning is not connected.';
+  const menuFeatures = connected && health.features && (health.features.menu_extraction || health.features.menu_analysis || health.features.recommendations);
+  document.getElementById('features-health').textContent = (menuFeatures ? 'Explicit photo analysis, public website menu reading, and reviewed-menu recommendations are implemented. Availability is not checked here. ' : 'Menu reading and recommendations are unavailable here. ') + (connected && health.features?.preference_learning === true ? 'Explicit preference suggestions from saved review notes are implemented. Only confirmed tastes affect recommendations; live AI availability is not checked here.' : 'Preference learning is not connected.');
   document.getElementById('server-health').textContent = connected ? 'Connected · same-origin Python API' : storageMode === 'local' ? 'Browser-only preview · Python backend not running at this address' : 'Unavailable · reload to reconnect';
   document.getElementById('database-health').textContent = connected ? `Ready · schema ${health.database.schema_version}` : 'Not available to this page';
   for (const role of ['text', 'vision']) {
@@ -554,12 +563,24 @@ document.getElementById('refresh-status').addEventListener('click', async event 
   finally { button.disabled = false; renderSystemStatus(); }
 });
 window.ForkCastApp = {
+  get health() { return serverClient.health; },
+  get mealPhoto() { return mealPhoto; },
+  get mealPhotoProcessing() { return mealPhotoProcessing; },
+  resetMealPhoto,
+  acceptExternalState(envelope) {
+    if (storageMode !== 'server') throw new Error('Server storage is not ready.');
+    serverClient.acceptExternal(envelope);
+    draft = envelope.state;
+    rememberSavedState(draft);
+    renderSummary();
+    renderFeedback();
+  },
   get mode() { return storageMode; },
   get ready() { return storageReady; },
   get busy() { return saveBusy; },
   get revision() { return serverClient.revision; },
   get menuLinks() { return [...savedMenuUrls]; },
-  get context() { const [mood, craving] = JSON.parse(savedMood); return { profile: JSON.parse(savedProfile), mood, craving }; },
+  get context() { const [mood, craving] = JSON.parse(savedMood); return { profile: JSON.parse(savedProfile), mood, craving, learned_preferences: window.ForkCastPersonalization?.confirmedContext || [] }; },
   async withServerOperation(task) {
     if (!storageReady || saveBusy || storageMode !== 'server') throw new Error('Please wait for the server to be ready.');
     saveBusy = true;

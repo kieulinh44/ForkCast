@@ -32,7 +32,7 @@ def create_app(settings=None):
     def health():
         with connection(settings) as db:
             db.execute('SELECT id FROM guests LIMIT 1').fetchall()
-        return {'ok': True, 'database': {'ok': True, 'schema_version': 3}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': False}}
+        return {'ok': True, 'database': {'ok': True, 'schema_version': 4}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': True}}
 
     @app.get('/api/state')
     def read_state(request: Request):
@@ -69,6 +69,67 @@ def create_app(settings=None):
     async def delete_state(request: Request):
         body = await parse_write(request, DeleteState)
         return await run_in_threadpool(write_state, settings, request.cookies.get('forkcast_guest'), empty_state(), body.revision, True)
+
+    @app.get('/api/personalization')
+    def read_personalization(request: Request):
+        from .personalization import read_personalization
+        return read_personalization(settings, request.cookies.get('forkcast_guest'))
+
+    @app.post('/api/feedback')
+    async def create_feedback(request: Request):
+        from .personalization_models import CreateReview
+        from .personalization import mutate_review
+        body = await parse_write(request, CreateReview)
+        return await run_in_threadpool(mutate_review, settings, request.cookies.get('forkcast_guest'), body, 'create')
+
+    @app.patch('/api/feedback/{review_id}')
+    async def edit_feedback(review_id: str, request: Request):
+        from .personalization_models import ReviewFields
+        from .personalization import mutate_review
+        body = await parse_write(request, ReviewFields)
+        return await run_in_threadpool(mutate_review, settings, request.cookies.get('forkcast_guest'), body, 'edit', review_id)
+
+    @app.delete('/api/feedback/{review_id}')
+    async def delete_feedback(review_id: str, request: Request):
+        from .personalization_models import PersonalizationVersion
+        from .personalization import mutate_review
+        body = await parse_write(request, PersonalizationVersion)
+        return await run_in_threadpool(mutate_review, settings, request.cookies.get('forkcast_guest'), body, 'delete', review_id)
+
+    @app.delete('/api/feedback')
+    async def clear_feedback(request: Request):
+        from .personalization_models import PersonalizationVersion
+        from .personalization import mutate_review
+        body = await parse_write(request, PersonalizationVersion)
+        return await run_in_threadpool(mutate_review, settings, request.cookies.get('forkcast_guest'), body, 'clear')
+
+    @app.post('/api/personalization/analyze')
+    async def analyze_preferences(request: Request):
+        from .personalization_models import PersonalizationVersion
+        from .personalization import analyze
+        body = await parse_write(request, PersonalizationVersion)
+        return await run_in_threadpool(analyze, settings, request.cookies.get('forkcast_guest'), body, getattr(app.state, 'model_transport', None))
+
+    @app.patch('/api/personalization/preferences/{preference_id}')
+    async def edit_preference(preference_id: str, request: Request):
+        from .personalization_models import PreferenceEdit
+        from .personalization import mutate_preference
+        body = await parse_write(request, PreferenceEdit)
+        return await run_in_threadpool(mutate_preference, settings, request.cookies.get('forkcast_guest'), body, 'edit', preference_id)
+
+    @app.delete('/api/personalization/preferences/{preference_id}')
+    async def delete_preference(preference_id: str, request: Request):
+        from .personalization_models import PersonalizationVersion
+        from .personalization import mutate_preference
+        body = await parse_write(request, PersonalizationVersion)
+        return await run_in_threadpool(mutate_preference, settings, request.cookies.get('forkcast_guest'), body, 'delete', preference_id)
+
+    @app.delete('/api/personalization/preferences')
+    async def reset_preferences(request: Request):
+        from .personalization_models import PersonalizationVersion
+        from .personalization import mutate_preference
+        body = await parse_write(request, PersonalizationVersion)
+        return await run_in_threadpool(mutate_preference, settings, request.cookies.get('forkcast_guest'), body, 'reset')
 
     @app.get('/api/menu')
     def read_menu(request: Request):
@@ -140,7 +201,7 @@ def create_app(settings=None):
         body = await parse_write(request, WorkflowVersion)
         return await run_in_threadpool(recommend, settings, request.cookies.get('forkcast_guest'), body, getattr(app.state, 'model_transport', None))
 
-    static_names = {'index.html', 'app.js', 'state.js', 'styles.css', 'server-state.js', 'system-status.js', 'menu-flow.js'}
+    static_names = {'index.html', 'app.js', 'state.js', 'styles.css', 'server-state.js', 'system-status.js', 'menu-flow.js', 'personalization.js'}
     asset_names = {p.relative_to(ROOT).as_posix() for p in (ROOT / 'assets').glob('*.svg') if p.is_file() and not p.is_symlink()}
 
     @app.api_route('/{path:path}', methods=['GET', 'HEAD'])

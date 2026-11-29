@@ -1,0 +1,270 @@
+/* Explicit, guest-scoped review learning. Reads and meal saves never invoke AI. */
+(function () {
+  'use strict';
+  const app = window.ForkCastApp;
+  const form = document.getElementById('feedback-form');
+  const list = document.getElementById('feedback-list');
+  let enabled = false;
+  let persona = null;
+  let epoch = 0;
+  let readSequence = 0;
+  let applying = false;
+  let menu = null;
+  let menuRevision = null;
+  let menuSequence = 0;
+  let linked = null;
+  let editing = null;
+  let reviewBase = null;
+  let retainedPhoto = '';
+  let photoRemoved = false;
+  const controllers = new Set();
+  const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
+  const status = el('p', '', 'muted full'); status.id = 'personalization-status'; status.setAttribute('role', 'status');
+  form.after(status);
+  const sourceLabel = el('label', 'Review source');
+  const source = el('select'); source.id = 'review-source'; source.append(new Option('Manual entry', 'manual'), new Option('From saved menu', 'menu')); sourceLabel.append(source); sourceLabel.hidden = true; form.prepend(sourceLabel);
+  const itemLabel = el('label', 'Saved menu dish'); const itemSelect = el('select'); itemLabel.append(itemSelect); itemLabel.hidden = true; sourceLabel.after(itemLabel);
+  const restaurantLabel = el('label', 'Restaurant name'); const restaurant = el('input'); restaurant.maxLength = 200; restaurantLabel.append(restaurant); restaurantLabel.hidden = true; itemLabel.after(restaurantLabel);
+  const sourceContext = el('p', '', 'muted full'); restaurantLabel.after(sourceContext);
+  const submit = form.querySelector('button[type=submit]');
+  const button = (text, action) => { const b = el('button', text, 'secondary'); b.type = 'button'; b.dataset.personalizationControl = ''; b.addEventListener('click', () => { if (!app.busy && enabled) action(); }); b.disabled = app.busy; return b; };
+  const cancel = button('Cancel edit', resetEditor); cancel.hidden = true; submit.before(cancel);
+  const clearHistory = button('Clear meal history', async () => {
+    if (!window.confirm('Delete all meal reviews and preferences derived from them? Your profile, craving, and menu stay saved. This cannot be undone.')) return;
+    if (await mutate('/api/feedback', 'DELETE', {})) { resetEditor(); preferenceEditor = null; renderPreferences(); }
+  });
+  clearHistory.hidden = true; list.before(clearHistory);
+  let preferenceEditor = null;
+  const learningPanel = el('div', undefined, 'panel personalization-panel'); learningPanel.hidden = true;
+  const learningStatus = el('p', '', 'muted'); learningStatus.setAttribute('role', 'status'); learningStatus.id = 'learning-status';
+  const learningIntro = el('p', 'Suggest soft tastes from your saved review notes only. No photos or hard-profile rules are sent. This is not model training. Medical, allergy, dietary, and religious inferences are skipped, not added automatically to your profile. Only preferences you confirm are used for future dish matches; they never replace your explicit rules.');
+  const analyze = button('Suggest preferences from my reviews', async () => {
+    if (preferenceEditor) { status.textContent = learningStatus.textContent = 'Save or cancel your preference edit before suggesting again.'; return; }
+    status.textContent = learningStatus.textContent = 'Suggesting from your saved notes… Other writes are paused.';
+    await mutate('/api/personalization/analyze', 'POST', {});
+  });
+  const resetPreferences = button('Reset learned preferences', async () => {
+    if (!window.confirm('Reset all suggested and confirmed preferences? Your meal history stays saved.')) return;
+    if (await mutate('/api/personalization/preferences', 'DELETE', {})) { preferenceEditor = null; renderPreferences(); }
+  });
+  const suggested = el('div'); suggested.id = 'suggested-preferences';
+  const confirmed = el('div'); confirmed.id = 'confirmed-preferences';
+  const learningPrivacy = el('p', 'Explicit preference suggestions send saved review notes to class services over unencrypted HTTP. Use sample notes only. Do not include private health information or other sensitive details in review notes, even though your hard-profile fields and photos are not sent.', 'safety');
+  learningPanel.append(learningIntro, learningPrivacy, analyze, resetPreferences, learningStatus, el('h2', 'Pending suggestions'), suggested, el('h2', 'Confirmed tastes'), confirmed);
+  document.querySelector('#view-preferences .lede').after(learningPanel);
+  function renderPreferences() {
+    if (preferenceEditor) return; // Keep original fields and base versions across read-only refreshes.
+    suggested.replaceChildren(); confirmed.replaceChildren();
+    for (const pref of persona?.preferences || []) {
+      const card = el('article', undefined, 'preference-entry');
+      card.append(el('h3', `${pref.polarity === 'like' ? 'Like' : 'Avoid'} · ${pref.term}`), el('small', pref.origin === 'user_edited' ? 'Edited by you · based on review evidence' : 'AI suggestion · based on review evidence'));
+      for (const evidence of pref.evidence) {
+        const review = persona.reviews.find(r => r.id === evidence.review_id);
+        card.append(el('blockquote', evidence.quote));
+        const link = el('a', `${review.dish} · ${review.restaurant_name || 'Restaurant not specified'} · ${review.origin === 'menu' ? 'Saved menu' : 'Manual entry'}`);
+        link.href = '#feedback'; link.addEventListener('click', () => { requestAnimationFrame(() => { const row = document.getElementById(`review-${review.id}`); if (row) { row.tabIndex = -1; row.focus(); } }); }); card.append(link);
+      }
+      if (pref.status === 'suggested') card.append(button('Confirm preference', () => mutate(`/api/personalization/preferences/${encodeURIComponent(pref.id)}`, 'PATCH', { term: pref.term, polarity: pref.polarity, status: 'confirmed' })));
+      card.append(button('Edit preference', () => {
+        if (preferenceEditor) return;
+        preferenceEditor = { ...pref, base: versions() };
+        const editor = el('div', undefined, 'preference-editor');
+        const termLabel = el('label', 'Preference term'); const term = el('input'); term.value = pref.term; term.maxLength = 120; term.dataset.personalizationControl = ''; termLabel.append(term);
+        const polarityLabel = el('label', 'Preference direction'); const polarity = el('select'); polarity.append(new Option('Like', 'like'), new Option('Avoid', 'avoid')); polarity.value = pref.polarity; polarity.dataset.personalizationControl = ''; polarityLabel.append(polarity);
+        const save = button('Save preference', async () => {
+          if (!term.value.trim()) { status.textContent = learningStatus.textContent = 'Enter a preference term.'; term.focus(); return; }
+          const original = preferenceEditor;
+          if (await mutate(`/api/personalization/preferences/${encodeURIComponent(original.id)}`, 'PATCH', { term: term.value.trim(), polarity: polarity.value, status: original.status }, original.base)) { preferenceEditor = null; renderPreferences(); }
+        });
+        const cancelPreference = button('Cancel preference edit', () => { preferenceEditor = null; renderPreferences(); });
+        editor.append(termLabel, polarityLabel, save, cancelPreference); card.append(editor); term.focus();
+      }), button('Delete preference', async () => {
+        if (await mutate(`/api/personalization/preferences/${encodeURIComponent(pref.id)}`, 'DELETE', {})) { if (preferenceEditor?.id === pref.id) preferenceEditor = null; renderPreferences(); }
+      }));
+      (pref.status === 'confirmed' ? confirmed : suggested).append(card);
+    }
+    if (!suggested.children.length) suggested.append(el('p', 'No pending suggestions. Saving a review does not run AI.', 'muted'));
+    if (!confirmed.children.length) confirmed.append(el('p', 'No confirmed tastes yet.', 'muted'));
+  }
+  function versions() { return { state_revision: app.revision, personalization_revision: persona.personalization_revision }; }
+  function publishContext() {
+    applying = true;
+    try { window.dispatchEvent(new Event('forkcast:saved')); }
+    finally { applying = false; }
+  }
+  function captureBase() { if (enabled && !reviewBase) { reviewBase = versions(); cancel.hidden = false; } }
+  form.addEventListener('input', captureBase);
+  form.addEventListener('change', captureBase);
+  document.getElementById('remove-meal-photo').addEventListener('click', () => { if (enabled) { captureBase(); photoRemoved = true; retainedPhoto = ''; } });
+  function resetEditor() {
+    editing = null; linked = null; reviewBase = null; retainedPhoto = ''; photoRemoved = false;
+    form.reset(); app.resetMealPhoto(); source.disabled = app.busy; itemSelect.disabled = app.busy; form.elements.dish.readOnly = false; restaurant.readOnly = false;
+    itemLabel.hidden = true; sourceContext.textContent = ''; cancel.hidden = true; submit.textContent = 'Save meal feedback →';
+  }
+  function selectItem() {
+    const item = menu?.reviewed === true && menu.items.find(x => x.id === itemSelect.value);
+    linked = item ? { item_id: item.id, menu_revision: menuRevision } : null;
+    form.elements.dish.readOnly = source.value === 'menu'; restaurant.readOnly = source.value === 'menu';
+    if (item) { form.elements.dish.value = item.name; restaurant.value = menu.restaurant_name || ''; sourceContext.textContent = `From saved menu · ${menu.source || 'Reviewed source'} · Menu revision ${menuRevision}`; }
+    else if (source.value === 'menu') { form.elements.dish.value = ''; restaurant.value = ''; sourceContext.textContent = 'Choose a dish from a current reviewed menu.'; }
+    else sourceContext.textContent = '';
+  }
+  source.addEventListener('change', () => { if (!editing) { captureBase(); itemLabel.hidden = source.value !== 'menu'; if (source.value === 'manual') linked = null; selectItem(); } });
+  itemSelect.addEventListener('change', () => { captureBase(); selectItem(); });
+  async function refreshMenu() {
+    const version = epoch, sequence = ++menuSequence;
+    try {
+      const value = await request('/api/menu');
+      if (version !== epoch || sequence !== menuSequence) return;
+      if (!Number.isSafeInteger(value.menu_revision) || value.menu_revision < 0 || (value.menu !== null && (!value.menu || !Array.isArray(value.menu.items) || value.menu.items.length > 500 || value.menu.items.some(x => !x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string')))) throw Error('The server returned invalid saved menu data.');
+      menu = value.menu; menuRevision = value.menu_revision;
+      // Never change an already selected review's source or base version in the background.
+      if (linked || editing) return;
+      itemSelect.replaceChildren(new Option('Choose a saved dish', ''));
+      if (menu?.reviewed) for (const item of menu.items) itemSelect.add(new Option(item.name, item.id));
+    } catch (error) { if (version === epoch && sequence === menuSequence) sourceContext.textContent = error.message; }
+  }
+  function editReview(review) {
+    if (reviewBase && !window.confirm('Replace this unsaved meal note?')) return;
+    resetEditor(); editing = { ...review }; reviewBase = versions(); retainedPhoto = review.photo || '';
+    form.elements.dish.value = review.dish; form.elements.rating.value = String(review.rating); form.elements.notes.value = review.notes; restaurant.value = review.restaurant_name;
+    source.value = review.origin === 'menu' ? 'menu' : 'manual'; source.disabled = true; itemLabel.hidden = true;
+    form.elements.dish.readOnly = review.origin === 'menu'; restaurant.readOnly = review.origin === 'menu';
+    sourceContext.textContent = 'Editing or deleting a review removes preferences derived from it. Suggest again explicitly if needed.';
+    if (retainedPhoto && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(retainedPhoto)) { const preview = document.getElementById('meal-photo-preview'); preview.src = retainedPhoto; preview.hidden = false; document.getElementById('remove-meal-photo').hidden = false; }
+    cancel.hidden = false; submit.textContent = 'Save changes'; location.hash = 'feedback'; form.elements.notes.focus();
+  }
+  function validPersona(value) {
+    const text = (x, max) => typeof x === 'string' && x.length <= max;
+    const id = x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(x);
+    if (!value || !Number.isSafeInteger(value.state_revision) || value.state_revision < 0 || !Number.isSafeInteger(value.personalization_revision) || value.personalization_revision < 0 || !Array.isArray(value.reviews) || value.reviews.length > 100 || !Array.isArray(value.preferences) || value.preferences.length > 50) throw Error('The server returned invalid personalization data. Reload before saving.');
+    if (value.reviews.some(r => !r || !id(r.id) || !text(r.dish, 200) || !r.dish.trim() || !Number.isInteger(r.rating) || r.rating < 1 || r.rating > 5 || !text(r.notes, 5000) || !text(r.restaurant_name, 200) || !['manual', 'menu'].includes(r.origin) || !Number.isSafeInteger(r.created_at) || !Number.isSafeInteger(r.updated_at))) throw Error('The server returned invalid review data. Reload before saving.');
+    if (value.preferences.some(p => !p || !id(p.id) || !text(p.term, 120) || !p.term.trim() || !['like', 'avoid'].includes(p.polarity) || !['suggested', 'confirmed'].includes(p.status) || !['ai', 'user_edited'].includes(p.origin) || !Array.isArray(p.evidence) || p.evidence.length < 1 || p.evidence.length > 20 || p.evidence.some(e => !e || !id(e.review_id) || !text(e.quote, 500) || !e.quote.trim() || !value.reviews.some(r => r.id === e.review_id && r.notes.includes(e.quote))))) throw Error('The server returned invalid preference evidence. Reload before saving.');
+    if (new Set(value.reviews.map(r => r.id)).size !== value.reviews.length || new Set(value.preferences.map(p => p.id)).size !== value.preferences.length) throw Error('The server returned invalid duplicate data.');
+    return value;
+  }
+  async function request(path, method = 'GET', body) {
+    const controller = new AbortController(); controllers.add(controller);
+    const timer = setTimeout(() => controller.abort(), method === 'GET' ? 15000 : 100000);
+    try {
+      const response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal: controller.signal, ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json', 'X-ForkCast-Request': '1' }, body: JSON.stringify(body) }) });
+      if (!response.ok) {
+        const messages = { 404: 'Preference learning is not available on this server.', 409: 'Data changed in another tab. Reload before saving; your input is still here.', 403: 'Guest session expired. Reload before saving.', 413: 'Workspace is too large. Your photo and input are still here. Remove a photo and retry.', 422: 'Check field lengths, rating, and preference limits (50 total, 20 confirmed). Your input is still here.' };
+        const error = Error(messages[response.status] || 'Request failed. Your input is still here.'); error.status = response.status; throw error;
+      }
+      try { return await response.json(); } catch { throw Error('The server returned an invalid response. Your input is still here.'); }
+    } catch (error) {
+      if (error.status || error.message.startsWith('The server')) throw error;
+      throw Error('Connection lost; the outcome is uncertain. Your input is still here. Refresh saved history before retrying; do not repeat an AI request automatically.');
+    } finally { clearTimeout(timer); controllers.delete(controller); }
+  }
+  function renderReviews() {
+    list.replaceChildren();
+    if (!persona?.reviews.length) list.append(el('p', 'No meal notes yet. Your first review starts the story.', 'muted'));
+    for (const review of persona?.reviews || []) {
+      const row = el('article', undefined, 'feedback-entry'); row.id = `review-${review.id}`;
+      row.append(el('strong', review.dish), el('small', `${review.rating} / 5 · ${review.restaurant_name || 'Restaurant not specified'} · ${review.origin === 'menu' ? 'From saved menu' : 'Manual entry'}`), el('p', review.notes));
+      if (typeof review.photo === 'string' && review.photo.length <= 700000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(review.photo)) {
+        const img = el('img', undefined, 'review-photo'); img.src = review.photo; img.alt = `Meal photo for ${review.dish}`; img.loading = 'lazy'; row.append(img);
+      }
+      list.append(row);
+      row.append(button('Edit review', () => editReview(review)), button('Delete review', async () => {
+        if (!window.confirm('Delete this review and preferences derived from it? This cannot be undone.')) return;
+        if (await mutate(`/api/feedback/${encodeURIComponent(review.id)}`, 'DELETE', {})) { if (editing?.id === review.id) resetEditor(); }
+      }));
+    }
+  }
+  async function refresh() {
+    if (!enabled) return;
+    const version = epoch, sequence = ++readSequence;
+    try {
+      const next = validPersona(await request('/api/personalization'));
+      if (version !== epoch || sequence !== readSequence) return;
+      if (next.state_revision !== app.revision || next.personalization_revision < persona.personalization_revision) throw Error('Data changed in another tab. Reload before saving; your input is still here.');
+      const previousContext = JSON.stringify(window.ForkCastPersonalization.confirmedContext);
+      persona = next; renderReviews(); renderPreferences();
+      if (previousContext !== JSON.stringify(window.ForkCastPersonalization.confirmedContext)) publishContext();
+    } catch (error) { if (version === epoch && sequence === readSequence) status.textContent = error.message; }
+  }
+  async function mutate(path, method, fields, versions) {
+    if (!enabled || app.busy) return false;
+    if (reviewBase && path.startsWith('/api/personalization/')) {
+      status.textContent = learningStatus.textContent = 'Save or cancel your meal review before changing learned preferences. Your original review revision is preserved.';
+      return false;
+    }
+    const version = epoch; ++readSequence;
+    try {
+      return await app.withServerOperation(async () => {
+        const envelope = await request(path, method, { ...fields, ...(versions || { state_revision: app.revision, personalization_revision: persona.personalization_revision }) });
+        if (version !== epoch) return false;
+        const next = validPersona(envelope.personalization);
+        // Validate the legacy envelope before publishing any derived context.
+        if (!envelope.state || !envelope.state.profile || typeof envelope.state.profile !== 'object' || Array.isArray(envelope.state.profile) || typeof envelope.state.mood !== 'string' || typeof envelope.state.craving !== 'string' || typeof envelope.state.menuUrl !== 'string' || !Array.isArray(envelope.state.feedback) || !Number.isSafeInteger(envelope.revision) || envelope.revision < 0 || envelope.revision !== next.state_revision) throw Error('The server returned invalid saved data. Your input is still here.');
+        const previous = persona;
+        persona = next; applying = true;
+        try { app.acceptExternalState(envelope); } catch (error) { persona = previous; throw error; } finally { applying = false; }
+        status.textContent = learningStatus.textContent = 'Saved to this guest workspace.'; renderReviews(); renderPreferences(); return true;
+      });
+    } catch (error) { if (version === epoch) status.textContent = learningStatus.textContent = error.message; return false; }
+  }
+  form.addEventListener('submit', async event => {
+    if (!enabled) return;
+    event.preventDefault();
+    if (app.busy || !app.ready || app.mealPhotoProcessing) return;
+    captureBase();
+    const fields = { dish: form.elements.dish.value.trim(), rating: Number(form.elements.rating.value), notes: form.elements.notes.value.trim(), restaurant_name: restaurant.value.trim() };
+    if (!fields.dish || !Number.isInteger(fields.rating) || fields.rating < 1 || fields.rating > 5) return;
+    if (app.mealPhoto) fields.photo = app.mealPhoto;
+    else if (editing && retainedPhoto && !photoRemoved) fields.photo = retainedPhoto;
+    if (!editing && source.value === 'menu') {
+      if (!linked) { status.textContent = 'Choose a current saved menu dish first.'; return; }
+      Object.assign(fields, linked);
+    }
+    if (editing?.origin === 'menu') { fields.dish = editing.dish; fields.restaurant_name = editing.restaurant_name; }
+    if (await mutate(editing ? `/api/feedback/${encodeURIComponent(editing.id)}` : '/api/feedback', editing ? 'PATCH' : 'POST', fields, reviewBase)) resetEditor();
+  });
+  window.addEventListener('forkcast:saved', () => { if (!applying) { void refresh(); if (enabled) void refreshMenu(); } });
+  window.addEventListener('forkcast:lock', () => {
+    if (!enabled) return;
+    document.querySelectorAll('[data-personalization-control]').forEach(b => { b.disabled = app.busy; });
+    source.disabled = app.busy || !!editing;
+  });
+  window.addEventListener('forkcast:review-dish', async event => {
+    if (!enabled || app.busy) return;
+    const detail = event.detail, version = epoch;
+    location.hash = 'feedback';
+    await refreshMenu();
+    if (version !== epoch || app.busy) return;
+    if (!detail || detail.menu_revision !== menuRevision || !menu?.reviewed || !menu.items.some(x => x.id === detail.item_id)) { status.textContent = 'This dish selection expired. Refresh the menu and choose a current dish, or use Manual entry.'; return; }
+    if (reviewBase && !window.confirm('Replace this unsaved meal note?')) return;
+    resetEditor(); source.value = 'menu'; itemLabel.hidden = false;
+    itemSelect.replaceChildren(new Option('Choose a saved dish', '')); for (const item of menu.items) itemSelect.add(new Option(item.name, item.id));
+    itemSelect.value = detail.item_id; captureBase(); selectItem(); form.elements.rating.focus();
+  });
+  window.addEventListener('forkcast:cleared', () => {
+    epoch++; readSequence++; menuSequence++;
+    controllers.forEach(c => c.abort()); controllers.clear();
+    menu = null; menuRevision = null; preferenceEditor = null;
+    persona = { state_revision: app.revision, personalization_revision: 0, reviews: [], preferences: [] };
+    resetEditor(); itemSelect.replaceChildren(new Option('Choose a saved dish', ''));
+    renderReviews(); renderPreferences(); status.textContent = ''; learningStatus.textContent = '';
+  });
+  window.ForkCastPersonalization = { get enabled() { return enabled; }, get confirmedContext() { return (persona?.preferences || []).filter(p => p.status === 'confirmed').map(({id, term, polarity}) => ({id, term, polarity})); }, renderReviews };
+  window.ForkCastPersonalization.initializationPromise = app.readinessPromise.then(async () => {
+    if (app.mode !== 'server' || app.health?.features?.preference_learning !== true) return;
+    const version = epoch;
+    try {
+      // Canonical history and confirmed ranking context must precede every write,
+      // including legacy review saves while this feature is not enabled yet.
+      await app.withServerOperation(async () => {
+        const next = validPersona(await request('/api/personalization'));
+        if (version !== epoch) return;
+        if (next.state_revision !== app.revision) throw Error('Data changed in another tab. Reload before saving; your input is still here.');
+        persona = next; enabled = true; sourceLabel.hidden = false; restaurantLabel.hidden = false;
+        clearHistory.hidden = false;
+        learningPanel.hidden = false; document.querySelector('#view-preferences .empty-state').hidden = true;
+        renderReviews(); renderPreferences(); publishContext(); void refreshMenu();
+      });
+    } catch (error) { if (version === epoch) status.textContent = error.message; }
+  });
+})();

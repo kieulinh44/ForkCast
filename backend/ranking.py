@@ -107,6 +107,15 @@ def eligible_items(menu, profile):
 SHORTLIST_LIMIT = 40
 
 
+def learned_matches(item, state, polarity):
+    """Literal menu-text matches to server-supplied, confirmed soft tastes."""
+    text = item['name'] + '\n' + item['description']
+    return [p for p in state.get('confirmed_preferences', [])
+            if p.get('polarity') == polarity and p.get('status', 'confirmed') == 'confirmed'
+            and isinstance(p.get('term'), str) and p['term'].strip()
+            and mentions(text, (p['term'].strip(),))]
+
+
 def _lexical_score(item, state):
     """Literal relevance only, not inference or a safety/ingredient judgment.
 
@@ -126,7 +135,7 @@ def _lexical_score(item, state):
         text = ' ' + normalize(item.get(field) or '') + ' '
         score += weight * sum(' ' + token + ' ' in text for token in tokens)
         score += 4 * weight * sum(' ' + phrase + ' ' in text for phrase in phrases)
-    return score
+    return score + 12 * len(learned_matches(item, state, 'like')) - 8 * len(learned_matches(item, state, 'avoid'))
 
 
 def _spread(values):
@@ -197,7 +206,7 @@ def shortlist_items(eligible, state):
 class Selection(StrictModel):
     item_id: Annotated[str, Field(min_length=1,max_length=80)]
     evidence: Annotated[str, Field(min_length=1,max_length=2000)]
-    match_tags: Annotated[list[Literal['craving','favorites','spice']], Field(max_length=3)] = []
+    match_tags: Annotated[list[Literal['craving','favorites','spice','learned']], Field(max_length=4)] = []
 
 class Selections(StrictModel):
     selections: Annotated[list[Selection], Field(max_length=3)]
@@ -224,13 +233,18 @@ def build_recommendations(menu, state, selected, excluded, *, shortlist_ids=None
             if len(entry.match_tags) != len(set(entry.match_tags)):
                 raise ValueError('Duplicate tags')
             for tag in entry.match_tags:
-                if not ((state.get('craving','').strip() or state.get('mood','').strip()) if tag == 'craving' else profile.get(tag,'').strip()):
+                supported = (bool(learned_matches(item, state, 'like')) if tag == 'learned'
+                             else bool(state.get('craving','').strip() or state.get('mood','').strip()) if tag == 'craving'
+                             else bool(profile.get(tag,'').strip()))
+                if not supported:
                     raise ValueError('Unsupported context tag')
             reason = 'Menu evidence: “' + entry.evidence + '”.'
-            phrases = {'craving':'saved craving','favorites':'saved favorites','spice':'saved spice preference'}
+            phrases = {'craving':'saved craving','favorites':'saved favorites','spice':'saved spice preference','learned':'confirmed learned taste preferences'}
             if entry.match_tags:
                 reason += ' Ranked for your ' + ', '.join(phrases[tag] for tag in entry.match_tags) + '.'
             cautions = [BASE_CAUTION]
+            for preference in learned_matches(item, state, 'avoid'):
+                cautions.append('Menu text mentions your confirmed avoid term “' + preference['term'] + '”; this is a soft taste preference, not a safety rule.')
             status = budget_status(menu,item,profile)
             if status == 'unknown':
                 cautions.append('Budget cannot be verified: price, currency, or saved budget is unknown or currencies differ; no currency conversion is performed.')

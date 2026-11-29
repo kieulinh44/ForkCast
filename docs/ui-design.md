@@ -80,3 +80,12 @@ The composition prioritizes a concrete task and real saved state. No gradients, 
 - Preserve server-owned source/page receipts and partial-coverage warnings. An import finishing is not proof of the entire website inventory.
 - Recommendation counts distinguish the entire catalog screened from the at-most-40 AI shortlist; never imply all 500 dishes were sent to DeepSeek.
 - Acceptance and exact boundaries: `large-menu-manual-tests.md` and `large-menu-contract.md`. Physical-phone/Safari behavior remains separate from automated viewport checks.
+
+
+## Step 4: review-linked personalization
+- Preserve the Corner Diner palette, typography, stable routes, and craving-first primary journey. Meal history and learned tastes remain secondary.
+- Reviews support manual entry or a server-verified saved-menu dish, including an I ordered this entry point on grounded recommendations. Capture restaurant/menu facts at save time; do not relabel old meals when a new menu is read.
+- Separate Pending suggestions from Confirmed tastes, with exact source quotes and review links. Confirmation is explicit; user edits are labeled rather than falsely attributed to the original quote. Explain that learning means saved-information personalization, not model training or medical inference.
+- Keep shared locks, original dirty edit versions, photo prerequisites, and visible save/error states. Read-only refreshes do not advance a dirty save base or overwrite unrelated unsaved profile fields. Clear/reset must remove editing fields, retained photos, quotes, and stale async callbacks.
+- Show the class-service unencrypted-HTTP privacy warning before explicit analysis. Only notes are analyzed, not meal photos or hard-profile fields; no automatic model calls on save/load/confirmation.
+- Wrap long notes/terms and keep evidence/edit controls keyboard-usable at 320px. See the step-4 contract and manual tests for acceptance boundaries.

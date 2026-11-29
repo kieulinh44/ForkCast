@@ -26,6 +26,7 @@ async function startPhotoAndProfileSave(page) {
     };
   });
   await page.goto('/#feedback');
+  await expect.poll(() => page.evaluate(() => window.ForkCastApp?.ready)).toBe(true);
   await page.getByLabel('Dish name').fill('Keep my bowl');
   await page.getByLabel('Your rating').selectOption('4');
   await page.getByLabel('Your notes').fill('Keep my notes');

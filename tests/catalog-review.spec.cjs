@@ -36,3 +36,16 @@ test('synthetic catalog uses current currency and backend text bounds, accepting
  const api=await setup(page,40);api.menu.currency='CAD';api.menu.items[0].category=null;await page.reload();await expect(page.locator('.catalog-row').first()).toContainText('0 CAD');await page.locator('[data-edit-item]').first().click();await expect(page.locator('[data-field=name]')).toHaveAttribute('maxlength','200');await expect(page.locator('[data-field=category]')).toHaveAttribute('maxlength','120');await page.locator('#save-reviewed').click();await expect.poll(()=>api.saves.length).toBe(1);expect(api.saves[0].menu.items[0].category).toBeUndefined();
 });
 module.exports={setup};
+
+
+test('same-revision background refresh preserves clean search, paging and expanded editor',async({page})=>{
+ await setup(page);await expect(page.locator('.catalog-row')).toHaveCount(10);
+ await page.locator('#catalog-search').fill('Dish 499');await expect(page.locator('.catalog-row')).toHaveCount(1);
+ await page.locator('[data-edit-item]').click();
+ const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/menu');
+ await page.evaluate(()=>window.dispatchEvent(new Event('forkcast:saved')));await refreshed;
+ await page.waitForTimeout(80);
+ await expect(page.locator('#catalog-search')).toHaveValue('Dish 499');
+ await expect(page.locator('.catalog-row')).toHaveCount(1);
+ await expect(page.locator('[data-field=name]')).toHaveValue('Dish 499');
+});

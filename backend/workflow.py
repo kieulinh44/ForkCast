@@ -10,14 +10,24 @@ from .menu_models import partial_import_warning
 
 def context_digest(state):
     relevant = {key: state.get(key) for key in ('profile', 'mood', 'craving')}
+    confirmed = state.get('confirmed_preferences', [])
+    if confirmed:
+        relevant['confirmed_preferences'] = sorted(
+            ({key: preference[key] for key in ('id', 'term', 'polarity')} for preference in confirmed),
+            key=lambda preference: preference['id'])
     return hashlib.sha256(json.dumps(relevant, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def snapshot(db, ident, version=None):
+    # Lazy personalization must be initialized from this same guest snapshot.
+    if not db.in_transaction:
+        db.execute('BEGIN IMMEDIATE')
     row = db.execute('SELECT state, revision FROM guests WHERE id=? AND expires_at>?', (ident, int(time.time()))).fetchone()
     if not row:
         raise HTTPException(403, 'Guest session required')
     state, state_revision = json.loads(row[0]), row[1]
+    from .personalization import personalization_context
+    state.update(personalization_context(db, ident, state))
     workflow = db.execute('SELECT revision, menu, recommendations, context_digest FROM workflows WHERE guest_id=?', (ident,)).fetchone()
     revision, menu, recs, digest = workflow or (0, None, None, None)
     if version and (version.state_revision != state_revision or version.menu_revision != revision):

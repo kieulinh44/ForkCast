@@ -185,6 +185,16 @@
       const priceNote = envelope.menu.items.find(dish => dish.id === item.item_id).price_note;
       if (priceNote) card.append(text('p', `Listed price note: ${priceNote}`, 'muted'));
       for (const caution of item.cautions) card.append(text('p',caution,'safety'));
+      if (app.health?.features?.preference_learning === true) {
+        const ordered = text('button', 'I ordered this', 'secondary');
+        ordered.type = 'button'; ordered.dataset.personalizationControl = '';
+        ordered.disabled = app.busy;
+        const reviewedRevision = envelope.menu_revision;
+        ordered.addEventListener('click', () => {
+          if (!app.busy) window.dispatchEvent(new CustomEvent('forkcast:review-dish', {detail:{item_id:item.item_id,menu_revision:reviewedRevision}}));
+        });
+        card.append(ordered);
+      }
       target.append(card);
     });
     if (recs.excluded.length) { const box = text('section','','panel'); box.append(text('h2','Not suggested')); recs.excluded.forEach(x => box.append(text('p', `${x.name}: ${x.reason}`))); target.append(box); }
@@ -483,7 +493,8 @@
       const value = await request('/api/menu');
       if (version !== epoch || value.menu_revision < envelope.menu_revision || value.state_revision < app.revision) return;
       if (value.state_revision !== app.revision || (dirty && value.menu_revision !== envelope.menu_revision)) throw new Error('Data changed in another tab. Reload before saving; your current input is still here.');
-      loaded = true; accept(value, !dirty);
+      const replaceEditor = !dirty && (!loaded || value.menu_revision !== envelope.menu_revision);
+      loaded = true; accept(value, replaceEditor);
     }
     catch (error) { message(error.message); }
     update();
@@ -515,7 +526,14 @@
   }
   app.readinessPromise.then(async () => {
     contextKey = JSON.stringify(app.context);
-    if (app.mode === 'server') { $('legacy-picks').hidden = true; picks.hidden = false; await refresh(); await resumeImport(); }
+    if (app.mode === 'server') {
+      $('legacy-picks').hidden = true; picks.hidden = false;
+      await refresh();
+      // Initialization owns the shared lock before import recovery may acquire it.
+      // Wait outside that lock, or resumeImport would silently skip (or deadlock).
+      await window.ForkCastPersonalization?.initializationPromise;
+      await resumeImport();
+    }
     else message('AI actions unavailable: Python backend is not connected in this browser-only preview.');
     update();
   });
