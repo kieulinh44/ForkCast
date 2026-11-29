@@ -65,3 +65,31 @@ def test_missing_service_configuration_does_not_attempt_http():
     with pytest.raises(HTTPException) as err:
         complete_json(Service(),[],transport=httpx.MockTransport(forbidden))
     assert err.value.status_code == 503
+
+
+@pytest.mark.parametrize('elapsed', [0, 6])
+def test_scoped_completion_deadline_caps_http_and_rejects_late_response(monkeypatch, elapsed):
+    import time
+    from backend import inference
+    clock = [100.0]
+    monkeypatch.setattr(time, 'monotonic', lambda: clock[0])
+    def respond(request):
+        assert request.extensions['timeout'] == {'connect': 5, 'read': 5, 'write': 5, 'pool': 5}
+        clock[0] += elapsed
+        return httpx.Response(200, json={'model': S.model, 'choices': [{'finish_reason': 'stop', 'message': {'content': '{"ok":true}'}}]})
+    with inference.completion_deadline(105):
+        if elapsed:
+            with pytest.raises(HTTPException) as err:
+                inference.complete_json(S, [], transport=httpx.MockTransport(respond))
+            assert err.value.status_code == 504
+        else:
+            assert inference.complete_json(S, [], transport=httpx.MockTransport(respond)) == {'ok': True}
+
+
+def test_expired_completion_deadline_never_sends_http(monkeypatch):
+    import time
+    from backend import inference
+    monkeypatch.setattr(time, 'monotonic', lambda: 100)
+    with inference.completion_deadline(99), pytest.raises(HTTPException) as err:
+        inference.complete_json(S, [], transport=httpx.MockTransport(lambda request: pytest.fail('expired HTTP')))
+    assert err.value.status_code == 504

@@ -42,7 +42,7 @@ Root `.env` is read without changing the process environment. Process environmen
 
 ## API and data contract
 
-- `GET /api/health`: `{ok:true,database:{ok:true,schema_version:2},services:{text:{configured:boolean},vision:{configured:boolean}},features:{menu_extraction:true,recommendations:true,preference_learning:false}}`. Checks SQLite only; no guest creation. Database failure or unsupported newer schema returns 503.
+- `GET /api/health`: `{ok:true,database:{ok:true,schema_version:3},services:{text:{configured:boolean},vision:{configured:boolean}},features:{menu_extraction:true,menu_import:true,recommendations:true,preference_learning:false}}`. Checks SQLite only; no guest creation. Database failure or unsupported newer schema returns 503.
 - `GET /api/state`: `{state:{profile:{},mood:"",craving:"",feedback:[],menuUrl:""},revision:0}` for a new guest. Missing, malformed, unknown, or expired cookies create a fresh opaque guest here only.
 - `PUT /api/state`: JSON `{state:<entire validated state>,revision:<current integer>}`. Returns the saved envelope with revision incremented once.
 - `DELETE /api/state`: JSON `{revision:<current integer>}`. Returns the empty state with revision incremented once. Clears only this guest, not the database or other guests; retains the guest cookie.
@@ -116,10 +116,34 @@ New same-origin routes (existing guest cookie, Origin/custom-header/JSON/body-si
 
 Every write carries `menu_revision` and `state_revision`; both are checked before and after inference. No database transaction stays open during an upstream request. A per-guest in-process guard rejects overlapping model requests (429) and always releases after success/failure. This is a single-worker local foundation, not public abuse protection. Model requests use bounded timeouts/responses and strict final JSON/model/finish validation; errors do not echo upstream responses or secrets.
 
-Menus support 1–40 named dishes. Prices must be finite/nonnegative numbers or null. A dollar sign alone does not establish USD; different/unknown currencies are never silently converted. Unknown-price candidates can appear with unverified-budget warnings, but comparable known over-budget dishes are excluded. Common term mappings are incomplete and conservative, not an allergy-safety or religious-compliance assessment. Every suggestion requires confirmation with staff.
+Reviewed catalogs support 1–500 named dishes; a single photo-extraction response remains limited to 40. Prices must be finite/nonnegative numbers or null. A dollar sign alone does not establish USD; different/unknown currencies are never silently converted. Unknown-price candidates can appear with unverified-budget warnings, but comparable known over-budget dishes are excluded. Common term mappings are incomplete and conservative, not an allergy-safety or religious-compliance assessment. Every suggestion requires confirmation with staff.
 
 Browser inputs support JPEG/PNG/WebP up to 10 MB and 40 megapixels, normalized to a metadata-free JPEG at most 2400px on the longest edge. The API independently verifies actual JPEG/PNG/WebP bytes, single-frame images, a 3.8 MB decoded-byte cap and a 20-megapixel cap; browser-normalized images are below that pixel cap. The inherited request-body cap remains 5 MiB. No remote image URLs, PDFs or website fetching are accepted in this stage.
 
 Profile `currency` is optional and uppercase three-letter; existing profiles default to USD for budget comparison, consistent with the previous USD budget field. Food mood alone can support a craving match; free text is not required. Feedback is not used for learning.
 
 Full route/data shapes are documented in `docs/step-2-contract.md`. Ordinary Python/browser tests mock upstream responses; explicit `npx playwright test --config playwright.ai.config.cjs` calls real configured services using a synthetic fixture. Do not run it accidentally in CI or with private inputs. The class endpoints still use unencrypted HTTP, and public deployment/actual-host connectivity/Docker runtime/physical-phone checks remain separate unverified concerns.
+
+
+## Step 3 additions
+
+`POST /api/menu/import` uses the same guest/revision, JSON, Origin and custom-header protection as photo extraction. Public HTTP/HTTPS documents are fetched by a bounded, DNS-pinned transport with validated redirects, no browser cookies/auth or proxy-environment use, and private/internal target denial. Discovery follows only a bounded set of actual same-origin menu anchors; it is not a crawler or JavaScript browser. See `docs/step-3-contract.md` for the full behavior and limits.
+
+Readable HTML/plain text and text PDFs are extracted with the text service using exact source evidence. PDF processing uses the pinned `pypdf` dependency in a resource-bounded subprocess, with no script/link execution. Direct menu images reuse validated Qwen extraction. The downloaded source bytes are not persisted. Imported menu facts carry server-owned requested/final URLs, document type and discovery state; review saves preserve provenance, while explicit manual replacement removes it. Schema 2 storage remains compatible; no new migration is needed.
+
+Per-guest model locking covers fetch, parsing and inference, plus a two-slot global import cap. No database transaction remains open during this work. Final revision checks reject results after another tab saves or clears. Class model/website failures remain sanitized and do not erase a saved menu. Health advertises import support but never fetches websites or calls models. Browser-only preview retains save/open/remove links without importing.
+
+These are local single-worker controls, not a public production abuse-management system. Do not deploy without the existing HTTPS/session/persistent-storage controls and further resource/rate controls. Scanned PDFs, login/CAPTCHA and JavaScript-only websites require direct readable URLs or the existing photo/manual fallback. Run `uv pip sync requirements-dev.txt` after pulling this checkpoint so the PDF dependency is installed.
+
+
+## Large-menu jobs and compact review
+
+The normal Read actions now use `POST /api/menu/import-jobs`, with GET status/reconnect and explicit cancel/retry endpoints. See `docs/large-menu-contract.md` for the exact payloads, state machine and independent catalog/display/extraction/ranking limits. `POST /api/menu/import` remains a legacy-compatible synchronous endpoint with its smaller limits; existing integrations need not migrate immediately.
+
+Schema 3 adds guest-owned durable job rows and an active-job uniqueness index, preserving existing guest/workflow rows. Back up an existing SQLite database before upgrading. Keep the single-worker startup configuration; orphaned jobs become interrupted and require explicit retry rather than resuming model calls on startup. Clearing this guest's saved data also removes its cached job text/results; late workers must not resurrect the data.
+
+The job path supports larger bounded documents and page-by-page selectable-text PDF extraction. Metadata and each page run in isolated subprocesses with the existing parser diagnostics, memory/CPU/decode/output guards. Partial page/batch failures remain visible through review and recommendations. A complete processing status is not an inventory guarantee for an entire website. JavaScript-only menus, access restrictions, location selection and image-only PDFs remain real limitations.
+
+Original downloaded bytes are not stored. Bounded extracted public text and verified results are cached privately in SQLite to retry only failed/unattempted work. This cache and backups are not encrypted at rest. Global import slots and per-guest model locks span the job; network/model work never holds a database transaction. Final publication atomically checks the original guest/state/menu revisions and cancellation flag.
+
+Run the large-menu manual checklist separately from older checkpoint checklists. Executed evidence belongs in `docs/large-menu-verification.md`; passing an earlier stage does not verify the extension.

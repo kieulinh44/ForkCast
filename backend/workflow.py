@@ -5,6 +5,7 @@ import secrets
 import time
 from fastapi import HTTPException
 from .storage import connection, guest_id
+from .menu_models import partial_import_warning
 
 
 def context_digest(state):
@@ -47,4 +48,19 @@ def reviewed_menu(settings, cookie, body):
     for item in menu['items']:
         item['id'] = item['id'] or secrets.token_urlsafe(12)
     menu.update(reviewed=True, source='manual' if body.manual_replacement or not old['menu'] else old['menu']['source'], warnings=[])
+    if menu['source'] == 'website':
+        for key in ('source_url', 'source_requested_url', 'source_type', 'source_discovered', 'import_summary'):
+            if key in old['menu']:
+                menu[key] = old['menu'][key]
+        origins = {item['id']: item for item in old['menu']['items']}
+        for item in menu['items']:
+            original = origins.get(item['id'], {})
+            for key in ('source_page', 'source_url', 'source_section'):
+                if key in original:
+                    item[key] = original[key]
+        warning = partial_import_warning(old['menu'])
+        if warning:
+            if 'extracted_item_count' in old['menu']:
+                menu['extracted_item_count'] = old['menu']['extracted_item_count']
+            menu['warnings'] = [warning]
     return write_workflow(settings, cookie, body, menu)

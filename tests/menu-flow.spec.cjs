@@ -1,5 +1,11 @@
 const { test, expect } = require('@playwright/test');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+// Catalog editors are intentionally collapsed until the row's Edit action.
+async function dishField(page, field, index = 0) {
+  const row = page.locator('.catalog-row').nth(index);
+  if (!await row.locator('.dish-editor').count()) await row.locator('[data-edit-item]').click();
+  return row.locator(`[data-field=${field}]`);
+}
 async function setup(page) {
   const api = { state: {profile:{},mood:'Comforting',craving:'warm soup',feedback:[],menuUrl:''}, revision:0, menu_revision:0, menu:null,recommendations:null, calls:[],fail:'', hold:null };
   await page.route('**/api/health', r => r.fulfill({json:{ok:true,database:{ok:true,schema_version:2},services:{},features:{menu_extraction:true,recommendations:true}}}));
@@ -15,6 +21,7 @@ async function setup(page) {
     if(path==='/api/recommendations'){const x=api.menu.items[0];api.recommendations={items:[{item_id:x.id,name:x.name,description:x.description,price:x.price,currency:api.menu.currency,reason:'Matches your saved craving.',evidence:x.description,budget_status:'unknown',cautions:['Confirm ingredients with staff.']}],message:'',excluded:[],warnings:[]};api.menu_revision++;}
     await r.fulfill({json:{menu_revision:api.menu_revision,state_revision:api.revision,menu:api.menu,recommendations:api.recommendations,context_changed:api.context_changed||false}});
   });
+  await page.route('**/api/menu/import-jobs/active', r => r.fulfill({json:{job:null}}));
   await page.goto('/#menu');
   return api;
 }
@@ -33,7 +40,7 @@ test('saved restaurant links coexist with the reviewed-menu workflow', async ({ 
   await expect(page.getByRole('button', { name: 'Enter menu manually', exact: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });
-async function manual(page){await page.getByRole('button',{name:'Enter menu manually'}).click();await page.getByLabel('Dish 1 name',{exact:true}).fill('Tomato soup');await page.getByLabel('Dish 1 description',{exact:true}).fill('Warm tomato soup');}
+async function manual(page){await page.getByRole('button',{name:'Enter menu manually'}).click();await (await dishField(page, 'name', 0)).fill('Tomato soup');await (await dishField(page, 'description', 0)).fill('Warm tomato soup');}
 test('manual review is required before explicit grounded generation',async({page})=>{const api=await setup(page);await manual(page);await expect(page.locator('#generate-recommendations')).toBeDisabled();await page.getByRole('button',{name:'Save reviewed menu',exact:true}).click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');await page.getByRole('button',{name:'Continue to dish recommendations'}).click();await expect(page.locator('#recommendation-context')).toContainText('warm soup');await page.getByRole('button',{name:'Generate recommendations',exact:true}).click();await expect(page.locator('.recommendation-card')).toContainText('Tomato soup');await expect(page.locator('.recommendation-card')).toContainText('Price unknown');await expect(page.locator('.recommendation-card')).toContainText('Budget cannot be verified');expect(api.calls.filter(c=>c.path==='/api/recommendations')).toHaveLength(1);expect(api.menu.currency).toBeNull();expect(api.menu.items[0].price).toBeNull();});
 test('photo stays local until Analyze, then editable extraction saves exact IDs and safe text',async({page})=>{
   const api=await setup(page);
@@ -41,9 +48,9 @@ test('photo stays local until Analyze, then editable extraction saves exact IDs 
   await expect(page.locator('#menu-preview')).toBeVisible();
   expect(api.calls.filter(c=>c.path.endsWith('/extract'))).toHaveLength(0);
   await page.getByRole('button',{name:'Analyze photo with AI'}).click();
-  await expect(page.getByLabel('Dish 1 name',{exact:true})).toHaveValue('Soup <script>');
+  await expect((await dishField(page, 'name', 0))).toHaveValue('Soup <script>');
   await expect(page.locator('#continue-menu')).toBeDisabled();
-  await page.getByLabel('Dish 1 name',{exact:true}).fill('Corrected soup <img src=x>');
+  await (await dishField(page, 'name', 0)).fill('Corrected soup <img src=x>');
   await page.getByRole('button',{name:'Save reviewed menu',exact:true}).click();
   await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
   expect(api.menu.items[0].id).toBe('photo-1');
@@ -76,13 +83,13 @@ test('profile budget currency defaults to USD for old profiles and saves selecte
 });
 test('dirty editor survives background saved-state refresh and keeps current cards hidden',async({page})=>{
   await setup(page);await manual(page);await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');await page.locator('#continue-menu').click();await page.locator('#generate-recommendations').click();await expect(page.locator('.recommendation-card')).toHaveCount(1);
-  await page.goto('/#menu');await page.getByLabel('Dish 1 name',{exact:true}).fill('Unsaved soup');
+  await page.goto('/#menu');await (await dishField(page, 'name', 0)).fill('Unsaved soup');
   await page.goto('/#feedback');await page.getByLabel('Dish name',{exact:true}).fill('Meal note');await page.getByLabel('Your rating').selectOption('4');await page.getByRole('button',{name:'Save meal feedback'}).click();await expect(page.locator('#toast')).toContainText('saved');
-  await page.goto('/#menu');await expect(page.getByLabel('Dish 1 name',{exact:true})).toHaveValue('Unsaved soup');await expect(page.locator('#review-status')).toContainText('Unsaved');
+  await page.goto('/#menu');await expect((await dishField(page, 'name', 0))).toHaveValue('Unsaved soup');await expect(page.locator('#review-status')).toContainText('Unsaved');
   await page.goto('/#picks');await expect(page.locator('.recommendation-card')).toHaveCount(0);await expect(page.locator('#generate-recommendations')).toBeDisabled();
 });
 test('unknown menu currency and price variants stay explicit on grounded cards',async({page})=>{
- const api=await setup(page);await manual(page);await page.getByLabel('Dish 1 price note',{exact:true}).fill('Cup or bowl; price varies');await page.getByLabel('Dish 1 price',{exact:true}).fill('12');await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');await page.locator('#continue-menu').click();await page.locator('#generate-recommendations').click();await expect(page.locator('.recommendation-card')).toContainText('currency unknown');await expect(page.locator('.recommendation-card')).toContainText('Cup or bowl; price varies');expect(api.menu.currency).toBeNull();
+ const api=await setup(page);await manual(page);await (await dishField(page, 'price_note', 0)).fill('Cup or bowl; price varies');await (await dishField(page, 'price', 0)).fill('12');await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');await page.locator('#continue-menu').click();await page.locator('#generate-recommendations').click();await expect(page.locator('.recommendation-card')).toContainText('currency unknown');await expect(page.locator('.recommendation-card')).toContainText('Cup or bowl; price varies');expect(api.menu.currency).toBeNull();
 });
 test('menu-only clear requires confirmation and preserves saved craving',async({page})=>{
  const api=await setup(page);await manual(page);await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
@@ -93,13 +100,13 @@ test('late background GET cannot overwrite a newer reviewed-menu save',async({pa
  const api=await setup(page);await manual(page);await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
  let release;const held=new Promise(r=>release=r);let pending=false;const snapshot={menu_revision:api.menu_revision,state_revision:1,menu:structuredClone(api.menu),recommendations:null,context_changed:false};
  await page.route('**/api/menu',async r=>{if(r.request().method()!=='GET')return r.fallback();pending=true;await held;await r.fulfill({json:snapshot});});
- await page.goto('/#profile');await page.getByLabel('Display name').fill('Changed');await page.getByRole('button',{name:'Save taste profile'}).click();await expect.poll(()=>pending).toBe(true);await page.goto('/#menu');await page.getByLabel('Dish 1 name',{exact:true}).fill('Newer soup');await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');release();await page.waitForTimeout(100);await expect(page.getByLabel('Dish 1 name',{exact:true})).toHaveValue('Newer soup');
+ await page.goto('/#profile');await page.getByLabel('Display name').fill('Changed');await page.getByRole('button',{name:'Save taste profile'}).click();await expect.poll(()=>pending).toBe(true);await page.goto('/#menu');await (await dishField(page, 'name', 0)).fill('Newer soup');await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');release();await page.waitForTimeout(100);await expect((await dishField(page, 'name', 0))).toHaveValue('Newer soup');
 });
 test('failed save and AI generation can retry without losing input or prior results',async({page})=>{
- const api=await setup(page);await manual(page);api.fail='server';await page.locator('#save-reviewed').click();await expect(page.locator('#workflow-message')).toContainText('failed');await expect(page.getByLabel('Dish 1 name',{exact:true})).toHaveValue('Tomato soup');expect(api.menu).toBeNull();api.fail='';await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');await page.locator('#continue-menu').click();await page.locator('#generate-recommendations').click();await expect(page.locator('.recommendation-card')).toHaveCount(1);api.fail='server';await page.locator('#generate-recommendations').click();await expect(page.locator('#recommendation-status')).toContainText('failed');await expect(page.locator('.recommendation-card h2')).toHaveText('Tomato soup');expect(await page.locator('body').textContent()).not.toContain('private raw upstream error');api.fail='';await page.locator('#generate-recommendations').click();await expect(page.locator('#recommendation-status')).toContainText('Suggestions');
+ const api=await setup(page);await manual(page);api.fail='server';await page.locator('#save-reviewed').click();await expect(page.locator('#workflow-message')).toContainText('failed');await expect((await dishField(page, 'name', 0))).toHaveValue('Tomato soup');expect(api.menu).toBeNull();api.fail='';await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');await page.locator('#continue-menu').click();await page.locator('#generate-recommendations').click();await expect(page.locator('.recommendation-card')).toHaveCount(1);api.fail='server';await page.locator('#generate-recommendations').click();await expect(page.locator('#recommendation-status')).toContainText('failed');await expect(page.locator('.recommendation-card h2')).toHaveText('Tomato soup');expect(await page.locator('body').textContent()).not.toContain('private raw upstream error');api.fail='';await page.locator('#generate-recommendations').click();await expect(page.locator('#recommendation-status')).toContainText('Suggestions');
 });
 test('empty, blank, and negative-price menus never reach the API; add/remove stays accessible',async({page})=>{
- const api=await setup(page);await manual(page);await page.getByRole('button',{name:'Remove dish 1',exact:true}).click();await page.locator('#save-reviewed').click();await expect(page.locator('#workflow-message')).toContainText('Add 1–40');expect(api.calls.filter(x=>x.method==='PUT')).toHaveLength(0);await page.getByRole('button',{name:'Add dish',exact:true}).click();await page.getByLabel('Dish 1 name',{exact:true}).fill('   ');await page.locator('#save-reviewed').click();expect(api.calls.filter(x=>x.method==='PUT')).toHaveLength(0);await page.getByLabel('Dish 1 name',{exact:true}).fill('Soup');await page.getByLabel('Dish 1 price',{exact:true}).fill('-1');await page.locator('#save-reviewed').click();expect(api.calls.filter(x=>x.method==='PUT')).toHaveLength(0);await page.getByRole('button',{name:'Add dish',exact:true}).click();await expect(page.getByLabel('Dish 2 name',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Remove dish 1',exact:true}).click();await expect(page.getByLabel('Dish 1 name',{exact:true})).toHaveValue('');
+ const api=await setup(page);await manual(page);await page.locator('.catalog-row').first().getByRole('button', {name: /^Remove/}).click();await page.locator('#save-reviewed').click();await expect(page.locator('#workflow-message')).toContainText('Add 1–500');expect(api.calls.filter(x=>x.method==='PUT')).toHaveLength(0);await page.getByRole('button',{name:'Add dish',exact:true}).click();await (await dishField(page, 'name', 0)).fill('   ');await page.locator('#save-reviewed').click();expect(api.calls.filter(x=>x.method==='PUT')).toHaveLength(0);await (await dishField(page, 'name', 0)).fill('Soup');await (await dishField(page, 'price', 0)).fill('-1');await page.locator('#save-reviewed').click();expect(api.calls.filter(x=>x.method==='PUT')).toHaveLength(0);await page.getByRole('button',{name:'Add dish',exact:true}).click();await expect((await dishField(page, 'name', 1))).toBeVisible();await page.locator('.catalog-row').first().getByRole('button', {name: /^Remove/}).click();await expect((await dishField(page, 'name', 0))).toHaveValue('');
 });
 for(const outcome of ['ready','error']) test(`meal photo ${outcome} cannot unlock feedback during recommendation generation`,async({page})=>{
  await page.addInitScript(()=>{const original=HTMLImageElement.prototype.decode;const gate=new Promise(r=>window.releaseMeal=r);HTMLImageElement.prototype.decode=async function(){await original.call(this);window.photoPending=true;if(await gate)throw Error('bad photo');};});
@@ -116,7 +123,7 @@ test('current guest clear resets menu, selected photo, editor and recommendation
  const api=await setup(page);await manual(page);await page.locator('#save-reviewed').click();await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');await page.locator('#menu-file').setInputFiles({name:'menu.png',mimeType:'image/png',buffer:png});await expect(page.locator('#menu-preview')).toBeVisible();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Clear saved data',exact:true}).click();await expect(page.locator('#menu-editor')).toBeHidden();await expect(page.locator('#menu-preview')).toBeHidden();await expect(page.locator('#menu-file')).toHaveValue('');await page.goto('/#picks');await expect(page.locator('#generate-recommendations')).toBeDisabled();expect(api.menu).toBeNull();
 });
 test('409 preserves unsaved edits and requires reload instead of overwriting',async({page})=>{
- const api=await setup(page);await manual(page);api.fail='conflict';await page.locator('#save-reviewed').click();await expect(page.locator('#workflow-message')).toContainText('another tab');await expect(page.getByLabel('Dish 1 name',{exact:true})).toHaveValue('Tomato soup');await expect(page.locator('#continue-menu')).toBeDisabled();expect(api.menu).toBeNull();
+ const api=await setup(page);await manual(page);api.fail='conflict';await page.locator('#save-reviewed').click();await expect(page.locator('#workflow-message')).toContainText('another tab');await expect((await dishField(page, 'name', 0))).toHaveValue('Tomato soup');await expect(page.locator('#continue-menu')).toBeDisabled();expect(api.menu).toBeNull();
 });
 test('menu loading failure offers an explicit retry without any AI request',async({page})=>{
  const api=await setup(page);await page.route('**/api/menu',r=>r.fulfill({status:503,json:{detail:'private'}}));await page.reload();await expect(page.locator('#workflow-message')).toContainText('failed');await expect(page.locator('#manual-menu')).toBeDisabled();await page.unroute('**/api/menu');await page.getByRole('button',{name:'Retry loading menu',exact:true}).click();await expect(page.locator('#manual-menu')).toBeEnabled();expect(api.calls.filter(x=>x.method==='POST')).toHaveLength(0);
@@ -154,7 +161,7 @@ for (const retry of [false, true]) test(`explicit manual replacement of a photo 
   const api = await setup(page);
   await page.locator('#menu-file').setInputFiles({name:'menu.png',mimeType:'image/png',buffer:png});
   await page.locator('#analyze-menu').click();
-  await expect(page.getByLabel('Dish 1 name', {exact:true})).toHaveValue('Soup <script>');
+  await expect((await dishField(page, 'name', 0))).toHaveValue('Soup <script>');
   page.once('dialog', dialog => dialog.dismiss());
   await page.locator('#manual-menu').click();
   await page.locator('#save-reviewed').click();
@@ -162,7 +169,7 @@ for (const retry of [false, true]) test(`explicit manual replacement of a photo 
   expect(api.calls.filter(call => call.method === 'PUT').at(-1).body.manual_replacement || false).toBe(false);
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#manual-menu').click();
-  await page.getByLabel('Dish 1 name', {exact:true}).fill('Unrelated pasta');
+  await (await dishField(page, 'name', 0)).fill('Unrelated pasta');
   if (retry) {
     api.fail = 'server';
     await page.locator('#save-reviewed').click();
@@ -173,7 +180,7 @@ for (const retry of [false, true]) test(`explicit manual replacement of a photo 
     const response = page.waitForResponse(r => r.url().endsWith('/api/menu') && r.request().method() === 'GET');
     await page.evaluate(() => window.dispatchEvent(new Event('forkcast:saved')));
     await (await response).finished();
-    await expect(page.getByLabel('Dish 1 name', {exact:true})).toHaveValue('Unrelated pasta');
+    await expect((await dishField(page, 'name', 0))).toHaveValue('Unrelated pasta');
   }
   await page.locator('#save-reviewed').click();
   await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
@@ -183,7 +190,7 @@ for (const retry of [false, true]) test(`explicit manual replacement of a photo 
   await expect(page.locator('#recommendation-context')).toContainText('Manually entered menu');
   // Acceptance resets intent: later ordinary edits must not send a replacement action.
   await page.goto('/#menu');
-  await page.getByLabel('Dish 1 name', {exact:true}).fill('Edited pasta');
+  await (await dishField(page, 'name', 0)).fill('Edited pasta');
   await page.locator('#save-reviewed').click();
   await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
   expect(api.calls.filter(call => call.method === 'PUT').at(-1).body.manual_replacement || false).toBe(false);
@@ -232,7 +239,7 @@ test('late menu refresh from before a local feedback save is ignored without a f
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.goto('/#menu');
   await expect(page.locator('#workflow-message')).not.toContainText('another tab');
-  await expect(page.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Tomato soup');
+  await expect((await dishField(page, 'name', 0))).toHaveValue('Tomato soup');
 });
 
 test('clear-all confirmation explicitly includes reviewed menus and recommendations', async ({ page }) => {
@@ -250,7 +257,7 @@ test('a background refresh cannot rebase unsaved edits onto another tab menu rev
   await page.locator('#save-reviewed').click();
   await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
   const originalRevision = api.menu_revision;
-  await page.getByLabel('Dish 1 name', { exact: true }).fill('Tab A unsaved edit');
+  await (await dishField(page, 'name', 0)).fill('Tab A unsaved edit');
   api.menu.items[0].name = 'Tab B newer saved edit';
   api.menu_revision += 1;
   let attemptedRevision = null;
@@ -262,7 +269,7 @@ test('a background refresh cannot rebase unsaved edits onto another tab menu rev
   });
   await page.evaluate(() => window.dispatchEvent(new Event('forkcast:saved')));
   await expect(page.locator('#workflow-message')).toContainText('another tab');
-  await expect(page.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Tab A unsaved edit');
+  await expect((await dishField(page, 'name', 0))).toHaveValue('Tab A unsaved edit');
   await page.locator('#save-reviewed').click();
   await expect.poll(() => attemptedRevision).not.toBeNull();
   expect(attemptedRevision).toBe(originalRevision);

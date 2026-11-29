@@ -39,7 +39,7 @@ def test_v1_migration_preserves_guest_and_adds_workflow(tmp_path):
     assert c.get('/api/state').json() == {'state': state, 'revision': 4}
     assert c.get('/api/menu').json() == {'menu_revision': 0, 'state_revision': 4, 'menu': None, 'recommendations': None, 'context_changed': False}
     with sqlite3.connect(path) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 2
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 3
 
 def test_manual_review_roundtrip_isolation_and_clear(client):
     assert client.get('/api/menu').status_code == 403
@@ -84,7 +84,7 @@ def test_state_clear_removes_workflow_and_currency_validation(client):
 @pytest.mark.parametrize('change', [
     {'items':[]}, {'items':[{'name':'   '}]}, {'items':[{'name':'x','price':True}]},
     {'items':[{'name':'x','price':-1}]}, {'items':[{'name':'x','price':'3'}]},
-    {'items':[{'name':'x'}]*41}, {'items':[{'name':'x','id':'same'},{'name':'y','id':'same'}]},
+    {'items':[{'name':'x'}]*501}, {'items':[{'name':'x','id':'same'},{'name':'y','id':'same'}]},
     {'items':[{'name':'x','id':'bad id'}]}, {'currency':'$'}, {'reviewed':True}, {'source':'photo'},
 ])
 def test_menu_validation_keeps_saved_work(client, change):

@@ -104,6 +104,96 @@ def eligible_items(menu, profile):
             eligible.append(item)
     return eligible, excluded
 
+SHORTLIST_LIMIT = 40
+
+
+def _lexical_score(item, state):
+    """Literal relevance only, not inference or a safety/ingredient judgment.
+
+    Scan craving, mood, favorites and spice against saved name/description/category.
+    Whole-phrase hits earn four times a token hit; name > category > description.
+    Repeated query tokens do not increase their weight. No text is enriched.
+    """
+    normalize = lambda text: ' '.join(re.findall(r'\w+', text.casefold()))
+    profile = state.get('profile', {})
+    queries = [state.get('craving', ''), state.get('mood', ''),
+               profile.get('favorites', ''), profile.get('spice', '')]
+    phrases = {normalize(query) for query in queries if query}
+    phrases.discard('')
+    tokens = {token for phrase in phrases for token in phrase.split()}
+    score = 0
+    for field, weight in (('name', 6), ('category', 3), ('description', 2)):
+        text = ' ' + normalize(item.get(field) or '') + ' '
+        score += weight * sum(' ' + token + ' ' in text for token in tokens)
+        score += 4 * weight * sum(' ' + phrase + ' ' in text for phrase in phrases)
+    return score
+
+
+def _spread(values):
+    """Stable endpoint-first, breadth-first midpoint sampling of the whole list."""
+    if len(values) <= 2:
+        return list(values)
+    result = [values[0], values[-1]]
+    intervals = [(1, len(values) - 2)]
+    while intervals:
+        following = []
+        for left, right in intervals:
+            if left > right:
+                continue
+            middle = (left + right) // 2
+            result.append(values[middle])
+            following.extend(((left, middle - 1), (middle + 1, right)))
+        intervals = following
+    return result
+
+
+def shortlist_items(eligible, state):
+    """Retrieve from ALL eligible dishes, without truncating saved menu facts.
+
+    Small menus preserve their order. Large menus reserve up to 20 slots for
+    positive lexical scores (descending); equal scores use whole-list sampling.
+    Remaining slots round-robin categories, prioritizing scores within each and
+    sampling ties across their entire stored order, endpoints before midpoints.
+    Category order itself is sampled the same way, so many categories cannot
+    silently reduce retrieval to the first sections. No model/safety inference.
+    """
+    if len(eligible) <= SHORTLIST_LIMIT:
+        return list(eligible)
+    scored = [(item, _lexical_score(item, state)) for item in eligible]
+    tiers = {}
+    categories = {}
+    for item, score in scored:
+        tiers.setdefault(score, []).append(item)
+        category = (item.get('category') or '').strip().casefold()
+        categories.setdefault(category, {}).setdefault(score, []).append(item)
+    selected = []
+    for score in sorted(tiers, reverse=True):
+        if score <= 0:
+            break
+        selected.extend(_spread(tiers[score])[:SHORTLIST_LIMIT // 2 - len(selected)])
+        if len(selected) == SHORTLIST_LIMIT // 2:
+            break
+    seen = {item['id'] for item in selected}
+    queues = []
+    for category in _spread(list(categories)):
+        groups = categories[category]
+        queue = [item for score in sorted(groups, reverse=True)
+                 for item in _spread(groups[score]) if item['id'] not in seen]
+        queues.append(iter(queue))
+    while len(selected) < SHORTLIST_LIMIT:
+        added = False
+        for queue in queues:
+            item = next(queue, None)
+            if item is not None:
+                selected.append(item)
+                added = True
+                if len(selected) == SHORTLIST_LIMIT:
+                    break
+        if not added:
+            break
+    return selected
+
+
 class Selection(StrictModel):
     item_id: Annotated[str, Field(min_length=1,max_length=80)]
     evidence: Annotated[str, Field(min_length=1,max_length=2000)]
@@ -113,14 +203,18 @@ class Selections(StrictModel):
     selections: Annotated[list[Selection], Field(max_length=3)]
 
 
-def build_recommendations(menu, state, selected, excluded):
+def build_recommendations(menu, state, selected, excluded, *, shortlist_ids=None):
     try:
         parsed = Selections.model_validate(selected)
         ids = [entry.item_id for entry in parsed.selections]
         if len(ids) != len(set(ids)):
             raise ValueError('Duplicate IDs')
         allowed, _ = eligible_items(menu,state.get('profile',{}))
-        by_id = {item['id']:item for item in allowed}
+        # Pipeline passes the exact IDs sent upstream, including an empty set.
+        # Direct callers use the same deterministic retrieval contract.
+        if shortlist_ids is None:
+            shortlist_ids = {item['id'] for item in shortlist_items(allowed, state)}
+        by_id = {item['id']:item for item in allowed if item['id'] in shortlist_ids}
         result = []
         profile = state.get('profile',{})
         for entry in parsed.selections:

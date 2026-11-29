@@ -11,11 +11,14 @@ anyio==4.16.0
     #   starlette
 certifi==2026.11.20
     # via
+    #   -r requirements.in
     #   httpcore
     #   httpx
 click==8.5.1
     # via uvicorn
 fastapi==0.165.0
+    # via -r requirements.in
+fonttools==4.69.1
     # via -r requirements.in
 h11==0.16.0
     # via
@@ -45,6 +48,8 @@ pydantic-core==2.50.5
     # via pydantic
 pygments==2.21.0
     # via pytest
+pypdf==6.19.0
+    # via -r requirements.in
 pytest==9.2.0
     # via -r requirements-dev.in
 python-dotenv==1.2.4

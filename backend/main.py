@@ -32,7 +32,7 @@ def create_app(settings=None):
     def health():
         with connection(settings) as db:
             db.execute('SELECT id FROM guests LIMIT 1').fetchall()
-        return {'ok': True, 'database': {'ok': True, 'schema_version': 2}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_extraction': True, 'recommendations': True, 'preference_learning': False}}
+        return {'ok': True, 'database': {'ok': True, 'schema_version': 3}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': False}}
 
     @app.get('/api/state')
     def read_state(request: Request):
@@ -95,6 +95,43 @@ def create_app(settings=None):
         from .pipeline import extract
         body = await parse_write(request, ExtractMenu)
         return await run_in_threadpool(extract, settings, request.cookies.get('forkcast_guest'), body, getattr(app.state, 'model_transport', None))
+
+    @app.post('/api/menu/import')
+    async def import_menu(request: Request):
+        from .menu_models import ImportMenu
+        body = await parse_write(request, ImportMenu)
+        from .web_import import import_menu_url
+        return await run_in_threadpool(import_menu_url, settings, request.cookies.get('forkcast_guest'), body, getattr(app.state, 'model_transport', None))
+
+    @app.post('/api/menu/import-jobs', status_code=202)
+    async def create_import_job(request: Request):
+        from .menu_models import ImportMenu
+        from .import_jobs import start_job
+        body = await parse_write(request, ImportMenu)
+        return await run_in_threadpool(start_job, settings, request.cookies.get('forkcast_guest'), body, getattr(app.state, 'model_transport', None), getattr(app.state, 'import_fetcher', None))
+
+    @app.get('/api/menu/import-jobs/active')
+    def active_import_job(request: Request):
+        from .import_jobs import get_job
+        return get_job(settings, request.cookies.get('forkcast_guest'))
+
+    @app.get('/api/menu/import-jobs/{jid}')
+    def read_import_job(jid: str, request: Request):
+        from .import_jobs import get_job
+        return get_job(settings, request.cookies.get('forkcast_guest'), jid)
+
+    @app.post('/api/menu/import-jobs/{jid}/cancel')
+    async def cancel_import_job(jid: str, request: Request):
+        from .import_jobs import cancel_job, JobAction
+        await parse_write(request, JobAction)
+        return await run_in_threadpool(cancel_job, settings, request.cookies.get('forkcast_guest'), jid)
+
+    @app.post('/api/menu/import-jobs/{jid}/retry', status_code=202)
+    async def retry_import_job(jid: str, request: Request):
+        from .import_jobs import start_job
+        from .menu_models import WorkflowVersion
+        body = await parse_write(request, WorkflowVersion)
+        return await run_in_threadpool(start_job, settings, request.cookies.get('forkcast_guest'), body, getattr(app.state, 'model_transport', None), getattr(app.state, 'import_fetcher', None), jid)
 
     @app.post('/api/recommendations')
     async def recommendations(request: Request):

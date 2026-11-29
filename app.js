@@ -323,11 +323,18 @@ function renderMenuLink({ restoreInput = true } = {}) {
     remove.disabled = saveBusy || !storageReady;
     remove.textContent = 'Remove saved link';
     remove.setAttribute('aria-describedby', address.id);
-    actions.append(open, remove);
+    const read = document.createElement('button');
+    read.type = 'button';
+    read.className = 'secondary';
+    read.dataset.readMenuUrl = url;
+    read.textContent = 'Read saved menu';
+    read.disabled = document.getElementById('import-menu').disabled;
+    read.setAttribute('aria-describedby', address.id);
+    actions.append(read, open, remove);
     item.append(name, address, actions);
     list.append(item);
   });
-  document.getElementById('menu-link-message').textContent = urls.length ? `Menu links saved ${storageDescription()}. No website analysis has been run.` : '';
+  document.getElementById('menu-link-message').textContent = urls.length ? `Menu links saved ${storageDescription()}. Saving links does not read them. Choose Read saved menu to import.` : '';
 }
 document.getElementById('menu-url').addEventListener('input', event => {
   const input = event.currentTarget;
@@ -484,8 +491,8 @@ function updateStorageLabels() {
   document.querySelector('#feedback-form .form-footer p').textContent = 'Review and resized meal photo save to this server for this guest browser. Preference learning is not connected.';
   document.getElementById('meal-photo-help').textContent = 'One JPEG, PNG, or WebP photo up to 10 MB. The app resizes it before saving with your review to the server. Original photo metadata is not retained. Meal photos are not sent to an AI service.';
   document.querySelector('#view-feedback .section-heading .muted').textContent = 'Saved to this guest workspace';
-  document.getElementById('menu-link-help').textContent = 'Paste a full http:// or https:// restaurant menu URL. The link saves to this server for this guest browser; the website is not imported or analyzed.';
-  document.querySelector('#view-overview .preview-note p').textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. Photo analysis uses Qwen; ranking uses DeepSeek. Configuration does not guarantee availability. Links are save-only; learning is not connected.';
+  document.getElementById('menu-link-help').textContent = 'Paste a public menu URL or restaurant homepage. Read menu from link imports it only when clicked. Save menu link keeps a bookmark separately; it does not read the website.';
+  document.querySelector('#view-overview .preview-note p').textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. Photo analysis uses Qwen; ranking uses DeepSeek. Configuration does not guarantee availability. Public menu links can be read explicitly; learning is not connected.';
 }
 async function initializePersistence() {
   lockSavedForms(true);
@@ -525,7 +532,7 @@ document.getElementById('dismiss-import').addEventListener('click', () => {
 function renderSystemStatus() {
   const connected = storageMode === 'server' && !lastConnectionError;
   const health = serverClient.health;
-  document.getElementById('features-health').textContent = connected && health.features && (health.features.menu_extraction || health.features.menu_analysis || health.features.recommendations) ? 'Explicit photo analysis and reviewed-menu recommendations are implemented. Availability is not checked here. Preference learning is not connected.' : 'Menu reading and recommendations are unavailable here. Preference learning is not connected.';
+  document.getElementById('features-health').textContent = connected && health.features && (health.features.menu_extraction || health.features.menu_analysis || health.features.recommendations) ? 'Explicit photo analysis, public website menu reading, and reviewed-menu recommendations are implemented. Availability is not checked here. Preference learning is not connected.' : 'Menu reading and recommendations are unavailable here. Preference learning is not connected.';
   document.getElementById('server-health').textContent = connected ? 'Connected · same-origin Python API' : storageMode === 'local' ? 'Browser-only preview · Python backend not running at this address' : 'Unavailable · reload to reconnect';
   document.getElementById('database-health').textContent = connected ? `Ready · schema ${health.database.schema_version}` : 'Not available to this page';
   for (const role of ['text', 'vision']) {

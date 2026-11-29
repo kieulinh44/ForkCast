@@ -1,5 +1,8 @@
 # Step 2 — manual bug-testing checklist
 
+Historical step-2 checklist: website importing is now implemented in step 3. Use `step-3-manual-tests.md` for current link/import behavior; the remaining photo/review/ranking regression checks still apply.
+
+
 Scope: menu photo → extracted/editable menu → saved review → dish recommendations. Website-link import/discovery remains step 3; learning/accounts remain later. Use public/sample menus and sample preferences. The existing class services use unencrypted HTTP, so do not send private photos or personal medical/dietary details.
 
 ## First pass: use the included sample

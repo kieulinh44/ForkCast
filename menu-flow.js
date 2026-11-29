@@ -5,6 +5,22 @@
   const $ = id => document.getElementById(id);
   let envelope = { menu_revision: 0, menu: null, recommendations: null };
   let dirty = false;
+  let catalog = new Map();
+  let baseline = new Map();
+  let origins = new Map();
+  let page = 0;
+  let expanded = null;
+  const pageSize = 10;
+  let localId = 0;
+  const jobRequests = new Set();
+  function itemCopy(item) {
+    return {id:item.id || `local-${Date.now()}-${++localId}`,name:item.name || '',description:item.description || '',price:item.price ?? null,price_note:item.price_note || '',...(item.category ? {category:item.category} : {})};
+  }
+  function dirtySummary() {
+    const ids = new Set([...baseline.keys(), ...catalog.keys()]);
+    const count = [...ids].filter(id => JSON.stringify(baseline.get(id)) !== JSON.stringify(catalog.get(id))).length;
+    $('catalog-dirty').textContent = `${catalog.size} dishes · ${count} changed dishes${dirty ? ' · Unsaved changes' : ' · Saved'}`;
+  }
   let manualReplacement = false;
   let epoch = 0;
   let contextKey = '';
@@ -12,9 +28,28 @@
   const picks = document.createElement('div');
   picks.id = 'menu-recommendations';
   picks.hidden = true;
-  picks.innerHTML = '<div class="panel"><span class="outline-label">FROM YOUR REVIEWED MENU</span><h2>Your next order</h2><p id="recommendation-context"></p><p id="recommendation-status" role="status" aria-live="polite"></p><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div><div id="recommendation-results"></div>';
+  picks.innerHTML = '<div class="panel"><span class="outline-label">FROM YOUR REVIEWED MENU</span><h2>Your next order</h2><p id="recommendation-context"></p><p id="recommendation-source" class="menu-source" hidden></p><p id="recommendation-status" role="status" aria-live="polite"></p><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div><div id="recommendation-results"></div>';
   $('legacy-picks').after(picks);
   function text(tag, value, className) { const el = document.createElement(tag); el.textContent = value; if (className) el.className = className; return el; }
+  function safeSourceUrl(value) {
+    if (typeof value !== 'string' || !value || value.length > 2048 || /[\u0000-\u0020\u007f-\u009f]/.test(value)) return false;
+    try { const url = new URL(value); return ['http:','https:'].includes(url.protocol) && !url.username && !url.password; } catch { return false; }
+  }
+  function renderSource(target, menu) {
+    target.replaceChildren();
+    target.hidden = menu?.source !== 'website';
+    if (target.hidden) return;
+    target.append(document.createTextNode(`Website menu · ${menu.source_type.toUpperCase()}${menu.source_discovered ? ' · Found from restaurant link' : ''}: `));
+    const anchor = text('a', 'Open source menu');
+    anchor.href = menu.source_url; anchor.title = menu.source_url; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
+    target.append(anchor);
+    const receipt = menu.import_summary;
+    if (receipt) {
+      target.append(text('span', ` · ${receipt.status === 'partial' ? 'Partial import' : 'Import finished · All planned batches processed'} · ${menu.items.length} dishes · ${receipt.completed_batches}/${receipt.total_batches} batches completed · ${receipt.failed_batches} failed batches · ${receipt.processed_pages}/${receipt.total_pages} pages processed${receipt.limits_reached ? ' · Import limit reached' : ''}`));
+      target.append(text('span', ' · Processed source coverage is not a guarantee of the restaurant’s entire menu. Compare with the source and ask staff about missing dishes.'));
+    }
+    else if (menu.extracted_item_count > menu.items.length) target.append(text('span', ` · Partial menu: ${menu.items.length} of ${menu.extracted_item_count} extracted dishes retained.`));
+  }
   function message(value) { $('workflow-message').textContent = value; }
   function update() {
     const available = app.mode === 'server' && app.ready && loaded;
@@ -26,58 +61,89 @@
     const locked = !available || app.busy;
     $('retry-menu').hidden = app.mode !== 'server' || loaded;
     $('retry-menu').disabled = app.busy;
+    document.querySelectorAll('#menu-dishes button, #menu-dishes input, #menu-dishes textarea').forEach(control => {control.disabled = locked;});
+    $('catalog-prev').disabled = locked || page === 0;
+    $('catalog-next').disabled = locked || (page+1)*pageSize >= filteredItems().length;
+    $('import-menu').disabled = locked;
+    document.querySelectorAll('[data-read-menu-url]').forEach(button => { button.disabled = locked; });
     $('manual-menu').disabled = locked;
     $('clear-menu').disabled = locked;
     $('analyze-menu').disabled = locked || !$('menu-file').files[0] || $('menu-preview').hidden;
     $('menu-file').disabled = locked && app.mode === 'server';
     $('remove-photo').disabled = app.busy;
     $('save-reviewed').disabled = locked;
-    $('add-dish').disabled = locked || $('menu-dishes').children.length >= 40;
+    $('add-dish').disabled = locked || catalog.size >= 500;
+    dirtySummary();
+    jobControls();
     $('generate-recommendations').disabled = locked || dirty || !envelope.menu?.reviewed || !envelope.menu.items.length;
     $('continue-menu').disabled = app.mode === 'server' && (locked || dirty || !envelope.menu?.reviewed);
   }
   function editor(menu) {
     $('menu-editor').hidden = !menu;
-    if (!menu) { $('menu-dishes').replaceChildren(); return; }
+    renderSource($('menu-source'), menu);
+    catalog = new Map((menu?.items || []).map(item => { const copy = itemCopy(item); return [copy.id,copy]; }));
+    baseline = new Map([...catalog].map(([id,item]) => [id,{...item}]));
+    origins = new Map((menu?.items || []).map(item => [item.id, {source_page:item.source_page,source_url:item.source_url,source_section:item.source_section}]));
+    page = 0; expanded = null;
+    $('catalog-search').value = ''; $('catalog-category').value = ''; $('catalog-unknown').checked = false;
+    renderCatalog();
+    if (!menu) return;
     $('restaurant-name').value = menu.restaurant_name || '';
     if (menu.currency && !Array.from($('menu-currency').options).some(o => o.value === menu.currency)) $('menu-currency').add(new Option(menu.currency, menu.currency));
     $('menu-currency').value = menu.currency || '';
-    $('menu-dishes').replaceChildren();
-    menu.items.forEach(addDish);
+    renderCatalog();
     $('review-status').textContent = menu.reviewed ? 'Reviewed menu saved · ' + menu.source : 'Not reviewed · Check extraction and save reviewed menu.';
     for (const warning of menu.warnings || []) $('review-status').append(text('span', ' ' + warning));
   }
-  function addDish(item = {}) {
-    const fieldset = document.createElement('fieldset');
-    fieldset.className = 'dish-editor';
-    fieldset.dataset.itemId = item.id || '';
-    const legend = text('legend', '');
-    fieldset.append(legend);
-    for (const [key, label, limit] of [['name','name',160],['description','description',2000],['price','price',20],['price_note','price note',300]]) {
-      const wrapper = text('label', '');
-      const caption = text('span', label);
-      const input = document.createElement(key === 'description' ? 'textarea' : 'input');
-      input.dataset.field = key;
-      input.value = item[key] ?? '';
-      if (key === 'price') { input.type = 'number'; input.min = '0'; input.step = '0.01'; input.placeholder = 'Unknown — leave blank'; }
-      else input.maxLength = limit;
-      if (key === 'name') input.required = true;
-      wrapper.append(caption, input);
-      fieldset.append(wrapper);
-    }
-    const remove = text('button', 'Remove dish', 'text-button');
-    remove.type = 'button';
-    remove.addEventListener('click', () => { fieldset.remove(); renumber(); changed(); });
-    fieldset.append(remove);
-    $('menu-dishes').append(fieldset);
-    renumber();
+  function filteredItems() {
+    const search = $('catalog-search').value.trim().toLowerCase();
+    return [...catalog.values()].filter(item => (!search || [item.name,item.description,item.category || 'Uncategorized'].some(value => value.toLowerCase().includes(search))) && (!$('catalog-category').value || (item.category || 'Uncategorized') === $('catalog-category').value) && (!$('catalog-unknown').checked || item.price === null));
   }
-  function renumber() {
-    Array.from($('menu-dishes').children).forEach((row, i) => {
-      row.querySelector('legend').textContent = `Dish ${i + 1}`;
-      row.querySelectorAll('label').forEach(label => { label.firstChild.textContent = `Dish ${i + 1} ${label.querySelector('[data-field]').dataset.field.replace('_',' ')}`; });
-      row.querySelector('button').setAttribute('aria-label', `Remove dish ${i + 1}`);
-    });
+  function renderCatalog(focusId) {
+    const selected = $('catalog-category').value;
+    $('catalog-category').replaceChildren(new Option('All categories',''));
+    [...new Set(['Uncategorized',...Array.from(catalog.values(),item => item.category || 'Uncategorized')])].sort().forEach(category => $('catalog-category').add(new Option(category,category)));
+    $('catalog-category').value = selected;
+    const matches = filteredItems();
+    const pages = Math.max(1,Math.ceil(matches.length / pageSize));
+    page = Math.max(0,Math.min(page,pages-1));
+    $('menu-dishes').replaceChildren();
+    for (const item of matches.slice(page*pageSize,(page+1)*pageSize)) {
+      const row = text('article','','catalog-row'); row.dataset.itemId = item.id;
+      const summary = text('div','','catalog-summary');
+      summary.append(text('strong',item.name || 'New dish'),text('p',item.description.slice(0,160),'catalog-description'),text('span',`${item.price === null ? 'Price unknown' : item.price + ' ' + ($('menu-currency').value || '(currency unknown)')} · ${item.category || 'Uncategorized'}`,'muted'));
+      const origin = origins.get(item.id);
+      if (origin && (origin.source_page || origin.source_section || safeSourceUrl(origin.source_url))) {
+        const evidence = text('p', [Number.isSafeInteger(origin.source_page) && origin.source_page > 0 ? `Source page ${origin.source_page}` : '',typeof origin.source_section === 'string' ? origin.source_section : ''].filter(Boolean).join(' · '),'muted');
+        if(safeSourceUrl(origin.source_url)) {
+          const link = text('a','Open dish source'); link.href=origin.source_url;link.target='_blank';link.rel='noopener noreferrer';
+          evidence.append(document.createTextNode(' · '),link);
+        }
+        summary.append(evidence);
+      }
+      const actions = text('div','','catalog-row-actions');
+      const edit = text('button','Edit','secondary');edit.type='button';edit.dataset.editItem=item.id;
+      edit.setAttribute('aria-expanded',String(expanded === item.id));
+      edit.addEventListener('click',() => {expanded = expanded === item.id ? null : item.id;renderCatalog(item.id);if(expanded) $('menu-dishes').querySelector('[data-field=name]').focus();});
+      const remove = text('button','Remove','text-button');remove.type='button';remove.setAttribute('aria-label',`Remove ${item.name || 'new dish'}`);
+      remove.addEventListener('click',() => {if(app.busy)return;catalog.delete(item.id);if(expanded === item.id)expanded=null;changed();renderCatalog();$('add-dish').focus();});
+      actions.append(edit,remove);row.append(summary,actions);
+      if(expanded === item.id) {
+        const fields=text('fieldset','','dish-editor'); fields.append(text('legend',`Edit ${item.name || 'new dish'}`));
+        for(const [key,label,limit] of [['name','Name',200],['description','Description',2000],['price','Price',20],['price_note','Price note',300],['category','Category',120]]) {
+          const wrapper=text('label',label);const input=document.createElement(key === 'description' ? 'textarea' : 'input');input.dataset.field=key;input.value=item[key] ?? '';
+          if(key === 'price'){input.type='number';input.min='0';input.step='0.01';input.placeholder='Unknown — leave blank';}else input.maxLength=limit;
+          input.addEventListener('input',() => {item[key]=key === 'price' ? (input.value.trim() === '' ? null : Number(input.value)) : input.value; if(key === 'category' && !input.value) delete item.category;});
+          wrapper.append(input);fields.append(wrapper);
+        }
+        fields.addEventListener('keydown',event => {if(event.key === 'Escape'){event.preventDefault();expanded=null;renderCatalog(item.id);}});row.append(fields);
+      }
+      $('menu-dishes').append(row);
+    }
+    $('catalog-count').textContent = `${matches.length ? page*pageSize+1 : 0}–${Math.min((page+1)*pageSize,matches.length)} of ${matches.length} matching · ${catalog.size} total · Page ${page+1} of ${pages}`;
+    $('catalog-prev').disabled = app.busy || page === 0;$('catalog-next').disabled = app.busy || page+1 >= pages;
+    dirtySummary();
+    if(focusId) [...document.querySelectorAll('[data-edit-item]')].find(button => button.dataset.editItem === focusId)?.focus();
   }
   function changed() {
     dirty = true;
@@ -87,12 +153,8 @@
     update();
   }
   function readMenu() {
-    const items = Array.from($('menu-dishes').children).map(row => {
-      const item = { id: row.dataset.itemId || null };
-      row.querySelectorAll('[data-field]').forEach(input => { item[input.dataset.field] = input.dataset.field === 'price' ? (input.value.trim() === '' ? null : Number(input.value)) : input.value.trim(); });
-      return item;
-    });
-    if (!items.length || items.length > 40 || items.some(x => !x.name || (x.price !== null && (!Number.isFinite(x.price) || x.price < 0)))) throw new Error('Add 1–40 named dishes with valid nonnegative prices, or leave unknown prices blank.');
+    const items = [...catalog.values()].map(item => ({id:item.id,name:item.name.trim(),description:item.description.trim(),price:item.price,price_note:item.price_note.trim(),...(item.category?.trim() ? {category:item.category.trim()} : {})}));
+    if (!items.length || items.length > 500 || items.some(x => !x.name || (x.price !== null && (!Number.isFinite(x.price) || x.price < 0)))) throw new Error('Add 1–500 named dishes with valid nonnegative prices, or leave unknown prices blank.');
     return { restaurant_name: $('restaurant-name').value.trim(), currency: $('menu-currency').value || null, items };
   }
   function renderResults() {
@@ -100,9 +162,10 @@
     target.replaceChildren();
     const { profile, mood, craving } = app.context;
     const budget = profile.budget ? `Budget ${profile.budget} ${profile.currency || 'USD'} per dish (no currency conversion).` : 'No budget saved.';
-    const sourceLabel = envelope.menu?.source === 'photo' ? 'Uploaded menu photo' : envelope.menu?.source === 'manual' ? 'Manually entered menu' : 'No menu';
+    const sourceLabel = envelope.menu?.source === 'photo' ? 'Uploaded menu photo' : envelope.menu?.source === 'manual' ? 'Manually entered menu' : envelope.menu?.source === 'website' ? 'Website menu' : 'No menu';
     const preferences = [['Favorites', 'favorites'], ['Dislikes', 'dislikes'], ['Dietary needs', 'dietary'], ['Allergies', 'allergies'], ['Spice preference', 'spice']].map(([label, key]) => `${label}: ${profile[key] || 'Not provided'}`).join('; ');
     $('recommendation-context').textContent = `${envelope.menu?.restaurant_name || 'Restaurant name not provided'} · ${sourceLabel} · ${envelope.menu?.reviewed ? 'Reviewed menu' : 'Review required'}. Saved craving: ${craving || mood || 'None'}. ${budget} ${preferences}.`;
+    renderSource($('recommendation-source'), envelope.menu);
     const recs = dirty ? null : envelope.recommendations;
     if (dirty) $('recommendation-status').textContent = 'Unsaved menu changes. Save reviewed menu, then regenerate.';
     $('generate-recommendations').textContent = recs ? 'Regenerate recommendations' : 'Generate recommendations';
@@ -111,6 +174,10 @@
       return;
     }
     $('recommendation-status').textContent = recs.message || (recs.items.length ? 'Suggestions from your reviewed menu. Always confirm details with staff.' : 'No matching dishes. Review exclusions or change your menu and preferences.');
+    if (recs.catalog_counts) {
+      const counts = recs.catalog_counts;
+      if ([counts.total,counts.eligible,counts.shortlisted].every(value => Number.isSafeInteger(value) && value >= 0) && counts.shortlisted <= counts.eligible && counts.eligible <= counts.total) target.append(text('p', `Full catalog: ${counts.total} dishes screened · ${counts.eligible} eligible · ${counts.shortlisted} sent to the AI shortlist.`, 'safety'));
+    }
     recs.items.slice(0,3).forEach(item => {
       const card = text('article', '', 'panel recommendation-card');
       const price = item.price === null ? 'Price unknown' : `${item.price} ${item.currency || '(currency unknown)'}`;
@@ -130,7 +197,8 @@
     const currency = x => x === null || (string(x) && /^[A-Z]{3}$/.test(x));
     if (!value || !Number.isSafeInteger(value.menu_revision) || value.menu_revision < 0 || !Number.isSafeInteger(value.state_revision) || value.state_revision < 0 || typeof value.context_changed !== 'boolean' || !('menu' in value) || !('recommendations' in value)) return false;
     const menu = value.menu;
-    if (menu !== null && (!menu || !string(menu.restaurant_name) || !currency(menu.currency) || typeof menu.reviewed !== 'boolean' || !['photo','manual'].includes(menu.source) || !strings(menu.warnings) || !Array.isArray(menu.items) || !menu.items.length || menu.items.length > 40 || menu.items.some(x => !x || !string(x.id) || !x.id || !string(x.name) || !x.name.trim() || !string(x.description) || !price(x.price) || !string(x.price_note)) || new Set(menu.items.map(x => x.id)).size !== menu.items.length)) return false;
+    if (menu !== null && (!menu || !string(menu.restaurant_name) || !currency(menu.currency) || typeof menu.reviewed !== 'boolean' || !['photo','manual','website'].includes(menu.source) || !strings(menu.warnings) || !Array.isArray(menu.items) || !menu.items.length || menu.items.length > 500 || menu.items.some(x => !x || !string(x.id) || !x.id || !string(x.name) || !x.name.trim() || !string(x.description) || !price(x.price) || !string(x.price_note) || (x.category !== undefined && x.category !== null && !string(x.category))) || new Set(menu.items.map(x => x.id)).size !== menu.items.length)) return false;
+    if (menu?.source === 'website' && (!safeSourceUrl(menu.source_url) || !safeSourceUrl(menu.source_requested_url) || !['html','pdf','image','text'].includes(menu.source_type) || typeof menu.source_discovered !== 'boolean')) return false;
     const recs = value.recommendations;
     if (recs === null) return true;
     if (!menu?.reviewed || !recs || !Array.isArray(recs.items) || recs.items.length > 3 || !string(recs.message) || !strings(recs.warnings) || !Array.isArray(recs.excluded) || recs.excluded.some(x => !x || !string(x.item_id) || !string(x.name) || !string(x.reason))) return false;
@@ -148,15 +216,32 @@
     if (value.context_changed) $('recommendation-status').textContent = 'Saved preferences or craving changed. Regenerate recommendations.';
     update();
   }
-  async function request(path, method = 'GET', body) {
+  async function request(path, method = 'GET', body, revisions = true) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 100000);
+    if (followingJob || path.includes('/import-jobs')) jobRequests.add(controller);
+    const timer = setTimeout(() => controller.abort(), path.includes('/import-jobs') && method === 'GET' ? 10000 : path === '/api/menu/import' ? 125000 : 100000);
     try {
-      const response = await fetch(path, { method, credentials:'same-origin', cache:'no-store', signal:controller.signal, ...(body ? { headers:{'Content-Type':'application/json','X-ForkCast-Request':'1'}, body:JSON.stringify({...body, menu_revision:envelope.menu_revision, state_revision:app.revision}) } : {}) });
-      if (!response.ok) throw new Error(response.status === 409 ? 'Data changed in another tab. Reload before saving; your current input is still here.' : response.status === 422 ? 'Could not use these details. Check the photo or menu fields and retry.' : 'The AI or server request failed. Your previous work is still here; retry.');
+      const response = await fetch(path, { method, credentials:'same-origin', cache:'no-store', signal:controller.signal, ...(body ? { headers:{'Content-Type':'application/json','X-ForkCast-Request':'1'}, body:JSON.stringify({...body, ...(revisions ? {menu_revision:envelope.menu_revision, state_revision:app.revision} : {})}) } : {}) });
+      if (!response.ok && response.status === 404) { const error = new Error('Menu reading is unavailable on this server.'); error.status = 404; throw error; }
+      if (!response.ok && path === '/api/menu/import' && response.status !== 409) {
+        const explanation = {
+          422: 'No readable menu was found at this link. Try a direct menu URL',
+          413: 'This website menu is too large to read',
+          504: 'Menu reading timed out. Try again or use a direct menu URL',
+          502: 'The website or menu-reading service is unavailable or returned an unusable response',
+          503: 'Menu reading is temporarily unavailable',
+          429: 'Menu reading is busy. Wait before trying again'
+        }[response.status] || 'This menu link could not be read';
+        throw new Error(`${explanation}. Upload a menu photo or enter dishes manually instead. Your previous work and link are still here.`);
+      }
+      if (!response.ok) {
+        const error = new Error(response.status === 409 ? 'Data changed in another tab. Reload before saving; your current input is still here.' : response.status === 422 ? 'Could not use these details. Check the photo or menu fields and retry.' : 'The AI or server request failed. Your previous work is still here; retry.');
+        error.status = response.status;
+        throw error;
+      }
       return await response.json();
     } catch (error) { if (error.name === 'AbortError') throw new Error('Request timed out. Your previous work is still here; retry.'); if (error instanceof SyntaxError) throw new Error('The server returned an invalid response. Your previous work is still here; retry.'); throw error; }
-    finally { clearTimeout(timer); }
+    finally { clearTimeout(timer); jobRequests.delete(controller); }
   }
   async function operate(path, method, body, status) {
     if (app.busy) return;
@@ -185,6 +270,164 @@
       throw new Error('This photo is still too large to analyze. Choose a smaller image.');
     } finally { URL.revokeObjectURL(url); }
   }
+  function importMessage(value) { message(value); $('menu-import-status').textContent = value; }
+  let currentJob = null;
+  let followingJob = false;
+  let cancellingJob = false;
+  let reconnectingJob = false;
+  let wakePoll = null;
+  function pausePoll(milliseconds) {
+    return new Promise(resolve => {
+      const timer = setTimeout(finish, milliseconds);
+      function finish() { clearTimeout(timer); if (wakePoll === finish) wakePoll = null; resolve(); }
+      wakePoll = finish;
+    });
+  }
+  async function readJob(path, version) {
+    while (version === epoch) {
+      try {
+        const result = await request(path);
+        if (!result || !(result.job === null || validJob(result.job))) throw new Error('Invalid import status response.');
+        reconnectingJob = false; jobControls();
+        return result;
+      } catch(error) {
+        if (version !== epoch) return;
+        if (error.status === 404) return {job:null};
+        reconnectingJob = true;
+        importMessage('Import status is unavailable. The import may still be running; conflicting changes remain locked. Checking again in 2 seconds, or choose Check import status. No new AI request will be started.');
+        jobControls();
+        await pausePoll(2000);
+      }
+    }
+  }
+  $('check-import').addEventListener('click', () => { wakePoll?.(); });
+  const terminalJobs = new Set(['complete','partial','failed','cancelled','interrupted']);
+  function jobControls() {
+    $('check-import').hidden = !reconnectingJob;
+    $('check-import').disabled = !reconnectingJob;
+    const active = followingJob && currentJob && !terminalJobs.has(currentJob.status);
+    $('cancel-import').hidden = !active;
+    $('cancel-import').disabled = !active || cancellingJob || currentJob.cancel_requested;
+    $('retry-import').hidden = !currentJob || !['partial','failed','cancelled','interrupted'].includes(currentJob.status);
+    $('retry-import').disabled = app.busy || !loaded;
+  }
+  function jobErrorText(error) {
+    return typeof error === 'string' ? error : `${error.batch_id}${error.page ? ' · page ' + error.page : ''}: ${error.detail}`;
+  }
+  function jobMessage(job) {
+    importMessage(`Menu reading ${job.status} · ${job.phase || 'waiting'} · ${job.completed_batches}/${job.total_batches} batches completed · ${job.failed_batches} failed batches · ${job.processed_pages}/${job.total_pages} pages processed · ${job.item_count} dishes${job.errors?.length ? ' · ' + job.errors.map(jobErrorText).join('; ') : ''}`);
+  }
+  function validJob(job) {
+    return job && typeof job.id === 'string' && /^[A-Za-z0-9_-]+$/.test(job.id) && ['queued','running','cancelling',...terminalJobs].includes(job.status)
+      && typeof job.phase === 'string' && typeof job.committed === 'boolean' && typeof job.cancel_requested === 'boolean'
+      && ['total_batches','completed_batches','failed_batches','total_pages','processed_pages','item_count'].every(key => Number.isSafeInteger(job[key]) && job[key] >= 0)
+      && Array.isArray(job.errors) && job.errors.every(error => typeof error === 'string' || (error && typeof error.batch_id === 'string' && typeof error.detail === 'string' && (error.page === undefined || (Number.isSafeInteger(error.page) && error.page > 0))));
+  }
+  async function followJob(job,version,replaceDirty = false) {
+    if (!validJob(job)) throw new Error('The server returned an invalid import job. Your previous work is still here.');
+    currentJob = job;
+    for (;;) {
+      if(version !== epoch) return;
+      jobMessage(currentJob);jobControls();
+      if(terminalJobs.has(currentJob.status)) break;
+      await pausePoll(750);
+      if (version !== epoch) return;
+      const result = await readJob(`/api/menu/import-jobs/${encodeURIComponent(currentJob.id)}`,version);
+      if (version !== epoch) return;
+      if (!result?.job) {currentJob=null;importMessage('This import job is no longer available. It cannot be retried. Your previous work is unchanged; choose Read explicitly to start a new import.');return;}
+      currentJob = result.job;
+    }
+    if(['complete','partial'].includes(currentJob.status) && currentJob.committed === true) {
+      const value = await request('/api/menu');
+      if(version !== epoch) return;
+      if(!validateEnvelope(value) || value.menu?.source !== 'website' || value.menu.reviewed !== false || value.recommendations !== null) throw new Error('Invalid imported menu. Reload to inspect the saved workspace.');
+      if (dirty && !replaceDirty) {
+        importMessage('Import finished on the server. Unsaved editor changes were kept with their original revision. Copy any changes you need, then reload to review the imported menu.');
+        return;
+      }
+      accept(value);
+      importMessage(`Menu read from link · ${currentJob.status}. Review every dish and save the reviewed menu before continuing.${currentJob.errors.length ? ' ' + currentJob.errors.map(jobErrorText).join('; ') : ''}`);
+      return true;
+    }
+  }
+  async function runImport(start) {
+    const version = ++epoch; followingJob = true;
+    try {
+      const imported = await app.withServerOperation(async () => {
+        importMessage('Starting menu reading… Large menus may take several minutes.');
+        let result;
+        try { result = await start(); }
+        catch(error) {
+          if (error.legacyImport || (error.status && error.status < 500)) throw error;
+          importMessage('The start response was lost. Checking the existing import without starting another…');
+          result = await readJob('/api/menu/import-jobs/active',version);
+          if(version !== epoch)return;
+          if (!result?.job) throw new Error('No active import was found. Your previous work is unchanged. Choose Read explicitly to try again.');
+        }
+        if(version !== epoch) return;
+        if(result?.menu !== undefined) { // Explicit older-backend fallback, no simulated progress.
+          if(!validateEnvelope(result) || result.menu?.source !== 'website' || result.menu.reviewed !== false || result.recommendations !== null) throw new Error('Invalid imported menu response. Your previous work is still here.');
+          accept(result);importMessage('Menu read from link. Review every dish and save the reviewed menu before continuing.');return true;
+        }
+        if (!validJob(result?.job)) {
+          importMessage('The start response could not be read. Checking the existing import without starting another…');
+          result = await readJob('/api/menu/import-jobs/active',version);
+          if (version !== epoch) return;
+          if (!result?.job) throw new Error('No active import was found. Your previous work is unchanged. Choose Read explicitly to try again.');
+        }
+        return followJob(result.job,version,true);
+      });
+      if(imported && version === epoch) {$('restaurant-name').focus({preventScroll:true});$('menu-editor').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});}
+    } catch(error) {if(version === epoch) importMessage(error.message);}
+    finally {followingJob=false;reconnectingJob=false;update();jobControls();}
+  }
+  async function importMenu(url) {
+    if (app.busy || !app.ready || app.mode !== 'server' || !loaded || followingJob) return;
+    if (!safeSourceUrl(url)) { importMessage('Enter a valid public http:// or https:// menu URL without credentials or control characters.'); return; }
+    if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this website menu? Only a successful import replaces saved work. Unsaved editor changes will be replaced.')) return;
+    currentJob=null;
+    await runImport(async () => {
+      try {return await request('/api/menu/import-jobs','POST',{url});}
+      catch(error) {
+        if(error.status !== 404)throw error;
+        try {return await request('/api/menu/import','POST',{url});}
+        catch(legacyError) {legacyError.legacyImport=true;throw legacyError;}
+      }
+    });
+  }
+  $('cancel-import').addEventListener('click',async () => {
+    if(!followingJob || !currentJob || terminalJobs.has(currentJob.status) || cancellingJob) return;
+    const version = epoch;
+    cancellingJob=true;jobControls();
+    try {await request(`/api/menu/import-jobs/${encodeURIComponent(currentJob.id)}/cancel`,'POST',{},false);}
+    catch(error){
+      if (version !== epoch) return;
+      if (error.status === 404) {
+        epoch++; currentJob=null; reconnectingJob=false; wakePoll?.();
+        for (const controller of jobRequests) controller.abort();
+        importMessage('This import job is no longer available and cannot be retried. Your previous work is unchanged. Choose Read explicitly to start a new import.');
+      } else importMessage(error.message);
+    }
+    finally{cancellingJob=false;jobControls();}
+  });
+  $('retry-import').addEventListener('click',() => {
+    if(app.busy || followingJob || !currentJob)return;
+    if((envelope.menu || dirty) && !confirm('Retry failed or unfinished batches? A successful import replaces this menu and unsaved edits.'))return;
+    const id=currentJob.id;
+    void runImport(async () => {
+      try {return await request(`/api/menu/import-jobs/${encodeURIComponent(id)}/retry`,'POST',{});}
+      catch(error) {
+        if (error.status === 404) {currentJob=null;error.message='This import job is no longer available and cannot be retried. Choose Read explicitly to start a new import. Your previous work is unchanged.';}
+        throw error;
+      }
+    });
+  });
+  $('import-menu').addEventListener('click', () => { void importMenu($('menu-url').value.trim()); });
+  $('saved-menu-list').addEventListener('click', event => {
+    const button = event.target.closest('button[data-read-menu-url]');
+    if (!button || button.disabled || !app.menuLinks.includes(button.dataset.readMenuUrl)) return;
+    void importMenu(button.dataset.readMenuUrl);
+  });
   $('analyze-menu').addEventListener('click', async () => {
     if (app.busy || !$('menu-file').files[0]) return;
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this photo? Only a successful analysis replaces saved work. Unsaved editor changes will be replaced.')) return;
@@ -208,21 +451,31 @@
   $('menu-file').addEventListener('change', () => { message('New selected photo is a local preview, not your current reviewed menu. Click Analyze photo with AI to replace it.'); update(); });
   $('remove-photo').addEventListener('click', update);
   $('manual-menu').addEventListener('click', () => {
+    if (app.busy || !loaded) return;
     if (envelope.menu && !confirm('Replace the current menu editor? Your saved menu is unchanged until you save.')) return;
     manualReplacement = true;
-    editor({restaurant_name:'',currency:null,items:[{}],reviewed:false,source:'manual',warnings:[]}); changed();
+    editor({restaurant_name:'',currency:null,items:[{}],reviewed:false,source:'manual',warnings:[]});
+    expanded = catalog.keys().next().value;renderCatalog();changed();$('menu-dishes').querySelector('[data-field=name]').focus();
   });
   $('clear-menu').addEventListener('click', async () => {
     if (app.busy || !confirm('Clear this guest’s menu and recommendations? Saved profile and craving are kept.')) return;
     await operate('/api/menu','DELETE',{},'Clearing menu…');
   });
-  $('add-dish').addEventListener('click', () => { if ($('menu-dishes').children.length < 40) { addDish(); changed(); } });
-  $('menu-editor').addEventListener('input', changed);
+  $('add-dish').addEventListener('click', () => {
+    if (app.busy || catalog.size >= 500) return;
+    const item = itemCopy({}); catalog.set(item.id,item); expanded = item.id;
+    $('catalog-search').value='';$('catalog-category').value='';$('catalog-unknown').checked=false;
+    page=Math.floor((catalog.size-1)/pageSize);changed();renderCatalog();$('menu-dishes').querySelector('[data-field=name]').focus();
+  });
+  for (const id of ['catalog-search','catalog-category','catalog-unknown']) $(id).addEventListener('input',() => {page=0;expanded=null;renderCatalog();});
+  $('catalog-prev').addEventListener('click',() => {page--;expanded=null;renderCatalog();});
+  $('catalog-next').addEventListener('click',() => {page++;expanded=null;renderCatalog();});
+  $('menu-editor').addEventListener('input', event => { if (!event.target.closest('.catalog-filters')) changed(); });
   $('menu-editor').addEventListener('submit', event => { event.preventDefault(); if (app.busy) return; try { const menu = readMenu(); void operate('/api/menu','PUT',{menu, ...(manualReplacement ? {manual_replacement:true} : {})},'Saving reviewed menu…'); } catch (error) { message(error.message); } });
   $('generate-recommendations').addEventListener('click', () => { if (!dirty && envelope.menu?.reviewed) void operate('/api/recommendations','POST',{},'Generating recommendations…'); });
   $('retry-menu').addEventListener('click', () => { if (!app.busy) void refresh(); });
   window.addEventListener('forkcast:lock', update);
-  window.addEventListener('forkcast:cleared', () => { epoch++; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; editor(null); renderResults(); message('Menu and recommendations cleared.'); void refresh(); });
+  window.addEventListener('forkcast:cleared', () => { epoch++; wakePoll?.(); for (const controller of jobRequests) controller.abort(); jobRequests.clear(); currentJob = null; followingJob = false; cancellingJob = false; reconnectingJob = false; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; editor(null); renderResults(); $('menu-import-status').textContent = ''; message('Menu and recommendations cleared.'); void refresh(); });
   async function refresh() {
     if (app.mode !== 'server') return;
     const version = epoch;
@@ -241,9 +494,28 @@
     contextKey = key;
     void refresh();
   });
+  async function resumeImport() {
+    if(app.busy || followingJob) return;
+    const version = epoch;
+    try {
+      await app.withServerOperation(async () => {
+        let result;
+        result = await readJob('/api/menu/import-jobs/active',version);
+        if(version !== epoch || !result.job) return;
+        currentJob=result.job;
+        if (terminalJobs.has(currentJob.status) && Number.isSafeInteger(currentJob.menu_revision) && currentJob.menu_revision <= envelope.menu_revision) {
+          jobMessage(currentJob);jobControls();
+          return; // Already loaded this publication or a newer review/result.
+        }
+        followingJob=true;
+        await followJob(result.job,version);
+      });
+    } catch(error) {if(version === epoch) importMessage(error.message);}
+    finally {followingJob=false;reconnectingJob=false;update();}
+  }
   app.readinessPromise.then(async () => {
     contextKey = JSON.stringify(app.context);
-    if (app.mode === 'server') { $('legacy-picks').hidden = true; picks.hidden = false; await refresh(); }
+    if (app.mode === 'server') { $('legacy-picks').hidden = true; picks.hidden = false; await refresh(); await resumeImport(); }
     else message('AI actions unavailable: Python backend is not connected in this browser-only preview.');
     update();
   });

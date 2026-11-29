@@ -1,0 +1,42 @@
+// Real HTTP/backend/SQLite, synthetic data, and no AI or restaurant requests.
+const { test, expect } = require('@playwright/test');
+const headers = { 'X-ForkCast-Request': '1' };
+test.afterEach(async ({ page }) => {
+  const response = await page.request.get('/api/state');
+  if (response.ok()) await page.request.delete('/api/state', { headers, data: { revision: (await response.json()).revision } });
+});
+test('500-dish catalog edits survive off-page navigation, save and reload', async ({ page }) => {
+  const state = await (await page.request.get('/api/state')).json();
+  const workflow = await (await page.request.get('/api/menu')).json();
+  const items = Array.from({ length: 500 }, (_, i) => ({ name: `Sample dish ${i}`, description: `Sample ingredient ${i}`, price: i % 2 ? null : 12, category: i % 3 ? 'Mains' : 'Desserts' }));
+  const response = await page.request.put('/api/menu', { headers, data: { state_revision: state.revision, menu_revision: workflow.menu_revision, menu: { restaurant_name: 'Synthetic catalog cafe', currency: 'USD', items } } });
+  expect(response.status()).toBe(200);
+  await page.goto('/#menu');
+  await expect(page.locator('.catalog-row')).toHaveCount(10);
+  await expect(page.locator('#catalog-count')).toContainText('500 total');
+  await page.locator('[data-edit-item]').first().click();
+  await page.locator('[data-field=name]').fill('Edited first sample dish');
+  await page.locator('#catalog-search').fill('Sample dish 499');
+  await expect(page.locator('.catalog-row')).toHaveCount(1);
+  await page.locator('[data-edit-item]').click();
+  await page.locator('[data-field=name]').fill('Edited last sample dish');
+  await page.locator('[data-field=price]').fill('14.25');
+  await page.keyboard.press('Escape');
+  await page.locator('#catalog-search').fill('');
+  await page.locator('#catalog-next').click();
+  await expect(page.locator('#catalog-count')).toContainText('Page 2 of 50');
+  await page.locator('#save-reviewed').click();
+  await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
+  const saved = await (await page.request.get('/api/menu')).json();
+  expect(saved.menu.items).toHaveLength(500);
+  expect(saved.menu.items[0].name).toBe('Edited first sample dish');
+  expect(saved.menu.items[499].name).toBe('Edited last sample dish');
+  expect(saved.menu.items[499].price).toBe(14.25);
+  expect(saved.menu.items[499].category).toBe('Mains');
+  await page.reload();
+  await expect(page.locator('#catalog-count')).toContainText('500 total');
+  await page.locator('#catalog-search').fill('Edited last sample dish');
+  await page.locator('[data-edit-item]').click();
+  await expect(page.locator('[data-field=price]')).toHaveValue('14.25');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

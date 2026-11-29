@@ -1,4 +1,12 @@
 const { test, expect } = require('@playwright/test');
+async function dishField(page, index, key) {
+  const row = page.locator('.catalog-row').nth(index - 1);
+  await expect(row).toBeVisible();
+  const edit = row.locator('[data-edit-item]');
+  if (await edit.getAttribute('aria-expanded') !== 'true') await edit.click();
+  return row.locator(`[data-field=${key}]`);
+}
+
 const headers = { 'X-ForkCast-Request': '1' };
 async function start(request) {
   const state = await (await request.get('/api/state')).json();
@@ -16,13 +24,13 @@ test.afterEach(async ({ page }) => { await clear(page.request); });
 test('real reviewed menu edits persist and stay isolated from another guest', async ({ page, browser, baseURL }) => {
   await start(page.request);
   await page.goto('/#menu');
-  await expect(page.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Rice bowl');
-  await expect(page.getByLabel('Dish 2 price', { exact: true })).toHaveValue('');
-  await page.getByLabel('Dish 1 name', { exact: true }).fill('Corrected rice bowl');
+  await expect((await dishField(page, 1, 'name'))).toHaveValue('Rice bowl');
+  await expect((await dishField(page, 2, 'price'))).toHaveValue('');
+  await (await dishField(page, 1, 'name')).fill('Corrected rice bowl');
   await page.getByRole('button', { name: 'Save reviewed menu', exact: true }).click();
   await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
   await page.reload();
-  await expect(page.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Corrected rice bowl');
+  await expect((await dishField(page, 1, 'name'))).toHaveValue('Corrected rice bowl');
   const other = await browser.newContext({ baseURL });
   try {
     await other.request.get('/api/state');
@@ -35,17 +43,17 @@ test('real reviewed menu edits persist and stay isolated from another guest', as
 test('real menu conflicts preserve stale-tab input instead of overwriting', async ({ page, context }) => {
   await start(page.request);
   await page.goto('/#menu');
-  await expect(page.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Rice bowl');
+  await expect((await dishField(page, 1, 'name'))).toHaveValue('Rice bowl');
   const second = await context.newPage();
   await second.goto('/#menu');
-  await expect(second.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Rice bowl');
-  await page.getByLabel('Dish 1 name', { exact: true }).fill('Newer saved bowl');
+  await expect((await dishField(second, 1, 'name'))).toHaveValue('Rice bowl');
+  await (await dishField(page, 1, 'name')).fill('Newer saved bowl');
   await page.locator('#save-reviewed').click();
   await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
-  await second.getByLabel('Dish 1 name', { exact: true }).fill('Stale unsaved bowl');
+  await (await dishField(second, 1, 'name')).fill('Stale unsaved bowl');
   await second.locator('#save-reviewed').click();
   await expect(second.locator('#workflow-message')).toContainText('another tab');
-  await expect(second.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Stale unsaved bowl');
+  await expect((await dishField(second, 1, 'name'))).toHaveValue('Stale unsaved bowl');
   const current = await (await page.request.get('/api/menu')).json();
   expect(current.menu.items[0].name).toBe('Newer saved bowl');
   await second.close();
@@ -57,7 +65,7 @@ test('real invalid photo preserves menu and clear-all removes its persisted work
   expect(response.status()).toBe(422);
   expect((await (await page.request.get('/api/menu')).json()).menu).toEqual(initial.menu);
   await page.goto('/#menu');
-  await expect(page.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Rice bowl');
+  await expect((await dishField(page, 1, 'name'))).toHaveValue('Rice bowl');
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Clear saved data', exact: true }).click();
   await expect(page.locator('#menu-editor')).toBeHidden();

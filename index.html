@@ -85,7 +85,7 @@
 <span class="step">02</span>
 <span>
 <strong>Add the restaurant’s menu</strong>
-<small>Analyze a menu photo or enter dishes manually. Website links save only.</small>
+<small>Read a menu photo or public link, or enter dishes manually.</small>
 </span>
 <span class="row-tag" id="menu-status">Add a restaurant menu</span>
 <span aria-hidden="true">→</span>
@@ -176,7 +176,7 @@
 </nav>
 <p class="eyebrow">STEP 2 / RESTAURANT MENU</p>
 <h1 id="menu-title">Add the restaurant’s menu.</h1>
-<p class="lede">Analyze a menu photo, correct the extracted dishes, and save your review. Or enter a menu manually. Restaurant links are save-only; no websites are read.</p>
+<p class="lede">Add a menu photo or public restaurant link, review the extracted dishes, and save. You can also enter dishes manually. AI reading requires the Python backend.</p>
 <div class="panel">
 <span class="outline-label">PHOTO → REVIEWED MENU</span>
 <h2>Upload a restaurant menu</h2>
@@ -199,20 +199,27 @@
 <span class="outline-label">CHECK EVERY DISH</span><h2>Review the menu</h2>
 <p>Correct the visible text before saving. Leave unknown prices blank; never guess ingredients or currency. Free-text restrictions cannot establish safety. Confirm ingredients and cross-contact with restaurant staff.</p>
 <p id="review-status" role="status"></p>
+<p id="menu-source" class="menu-source" hidden></p>
 <div class="form-grid"><label>Restaurant name<input id="restaurant-name" maxlength="160"></label><label>Menu currency<select id="menu-currency"><option value="">Unknown currency</option><option>USD</option><option>CAD</option><option>EUR</option><option>GBP</option><option>AUD</option><option>JPY</option><option>INR</option><option>CNY</option><option>MXN</option></select></label></div>
+<div class="catalog-filters"><label>Search all dishes<input id="catalog-search" type="search" placeholder="Name, description, or category"></label><label>Category<select id="catalog-category"><option value="">All categories</option></select></label><label class="catalog-check"><input id="catalog-unknown" type="checkbox">Unknown prices only</label></div>
 <div id="menu-dishes"></div>
-<div class="menu-link-actions"><button id="add-dish" class="secondary" type="button">Add dish</button><button id="save-reviewed" class="primary" type="submit">Save reviewed menu</button><button id="clear-menu" class="text-button" type="button">Clear menu and recommendations</button></div>
+<nav class="catalog-pagination" aria-label="Menu pages"><button id="catalog-prev" class="secondary" type="button">Previous</button><span id="catalog-count" role="status"></span><button id="catalog-next" class="secondary" type="button">Next</button></nav>
+<div class="menu-link-actions"><button id="add-dish" class="secondary" type="button">Add dish</button><button id="clear-menu" class="text-button" type="button">Clear menu and recommendations</button></div>
+<div class="review-save-bar"><p id="catalog-dirty" role="status"></p><button id="save-reviewed" class="primary" type="submit">Save reviewed menu</button></div>
 </form>
 <div class="panel menu-link-panel">
-<span class="outline-label">LINK SAVING ONLY</span>
+<span class="outline-label">READ A PUBLIC MENU</span>
 <h2>Or use a restaurant link</h2>
 <form id="menu-link-form" novalidate>
 <label for="menu-url">Restaurant menu link</label>
 <input id="menu-url" name="menuUrl" type="url" maxlength="2048" placeholder="https://restaurant.example/menu" aria-describedby="menu-link-help menu-link-message">
-<p id="menu-link-help" class="muted">Paste a full http:// or https:// menu URL. Your saved link stays on this browser; the website is not imported or analyzed.</p>
+<p id="menu-link-help" class="muted">Paste a public menu URL or restaurant homepage. Read menu from link requires the Python backend; saving a link does not read it.</p>
 <div class="menu-link-actions">
-<button class="primary" type="submit">Save menu link</button>
+<button id="import-menu" class="primary" type="button" disabled>Read menu from link</button>
+<button class="secondary" type="submit">Save menu link</button>
 </div>
+<p id="menu-import-status" class="muted" aria-hidden="true"></p>
+<div class="menu-link-actions"><button id="check-import" class="secondary" type="button" hidden>Check import status</button><button id="cancel-import" class="secondary" type="button" hidden>Cancel menu reading</button><button id="retry-import" class="secondary" type="button" hidden>Retry failed or unfinished batches</button></div>
 <p id="menu-link-message" role="status" class="muted">
 </p>
 <section class="saved-menu" aria-labelledby="saved-menu-title">
@@ -221,13 +228,13 @@
 <div id="saved-menu-details" hidden>
 <p id="saved-menu-status" class="saved-menu-status"></p>
 <ul id="saved-menu-list" class="saved-menu-list" aria-label="Saved menus"></ul>
-<p class="muted saved-menu-help">Keep up to 50 restaurant links. Each Visit website or Remove action applies only to its own entry. Adding a link does not replace your other links. Websites are not imported or analyzed.</p>
+<p class="muted saved-menu-help">Keep up to 50 restaurant links. Each Read saved menu, Visit website, or Remove action applies only to its own entry. Adding a link does not replace your other links. Saving alone does not import or analyze a website; choose a Read action when you want to import it.</p>
 </div>
 </section>
 </form>
 <div class="notice">
-<strong>Links are saved only, not read.</strong>
-<p>Website importing is not connected. Use a menu photo or enter dishes manually for recommendations with the Python backend.</p>
+<strong>Read only when you choose.</strong>
+<p id="menu-import-help">Read a public HTML, text, PDF, or image menu. A homepage may lead to a menu on the same website. Blocked or unreadable menus? Upload a photo or enter dishes manually. Always review and save before recommendations.</p>
 </div>
 <button class="text-button" data-view="mood">Back: change your craving <span aria-hidden="true">→</span>
 </button>

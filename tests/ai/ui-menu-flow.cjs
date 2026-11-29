@@ -1,4 +1,12 @@
 const { test, expect } = require('@playwright/test');
+async function dishField(page, index, key) {
+  const row = page.locator('.catalog-row').nth(index - 1);
+  await expect(row).toBeVisible();
+  const edit = row.locator('[data-edit-item]');
+  if (await edit.getAttribute('aria-expanded') !== 'true') await edit.click();
+  return row.locator(`[data-field=${key}]`);
+}
+
 const path = require('node:path');
 const truth = require('../fixtures/sample-menu.expected.json');
 
@@ -31,14 +39,15 @@ test('real user photo-review-generate flow works with the configured class model
     await expect(page.locator('#menu-preview')).toBeVisible();
     expect(calls).toEqual({ extract: 0, recommend: 0 });
     await page.getByRole('button', { name: 'Analyze photo with AI', exact: true }).click();
-    await expect(page.getByLabel('Dish 1 name', { exact: true })).toHaveValue('Herb Lentil Bowl', { timeout: 120000 });
+    await expect(page.locator('.catalog-row')).toHaveCount(truth.items.length, { timeout: 120000 });
+    await expect((await dishField(page, 1, 'name'))).toHaveValue('Herb Lentil Bowl');
     for (const [index, dish] of truth.items.entries()) {
-      await expect(page.getByLabel(`Dish ${index + 1} name`, { exact: true })).toHaveValue(dish.name);
-      await expect(page.getByLabel(`Dish ${index + 1} price`, { exact: true })).toHaveValue(dish.price === null ? '' : String(dish.price));
+      await expect((await dishField(page, index + 1, 'name'))).toHaveValue(dish.name);
+      await expect((await dishField(page, index + 1, 'price'))).toHaveValue(dish.price === null ? '' : String(dish.price));
     }
     await expect(page.locator('#continue-menu')).toBeDisabled();
     await expect(page.locator('#generate-recommendations')).toBeDisabled();
-    await page.getByLabel('Dish 1 price', { exact: true }).fill('13.25');
+    await (await dishField(page, 1, 'price')).fill('13.25');
     await page.getByRole('button', { name: 'Save reviewed menu', exact: true }).click();
     await expect(page.locator('#review-status')).toContainText('Reviewed menu saved');
     await page.getByRole('button', { name: 'Continue to dish recommendations', exact: true }).click();
@@ -63,8 +72,8 @@ test('real user photo-review-generate flow works with the configured class model
     await page.reload();
     await expect(page.locator('.recommendation-card h2')).toHaveText(names);
     await page.goto('/#menu');
-    await expect(page.getByLabel('Dish 1 price', { exact: true })).toHaveValue('13.25');
-    await expect(page.getByLabel('Dish 5 price', { exact: true })).toHaveValue('');
+    await expect((await dishField(page, 1, 'price'))).toHaveValue('13.25');
+    await expect((await dishField(page, 5, 'price'))).toHaveValue('');
     await page.screenshot({ path: process.env.HOME + '/.hermes/cache/scratch/forkcast-step2-real-editor.png', fullPage: true });
     expect(errors).toEqual([]);
     await info.attach('actual-ui-result', { body: JSON.stringify({ names, calls, pageErrors: errors }), contentType: 'application/json' });

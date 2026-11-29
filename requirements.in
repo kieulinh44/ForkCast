@@ -3,3 +3,6 @@ uvicorn
 httpx
 python-dotenv
 Pillow
+pypdf==6.19.0
+certifi
+fonttools

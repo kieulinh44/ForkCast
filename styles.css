@@ -213,6 +213,23 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 12px; }
 @media (min-width: 641px) and (max-width: 1000px) { .main-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .main-nav .nav-secondary[data-view="profile"] { margin-left: 0; } }
 @media (max-width: 640px) { .main-nav .nav-secondary[data-view="profile"] { margin-left: 0; } .main-nav .nav-secondary { border-top: 1px solid var(--line); } .flow-steps { gap: 6px; } .flow-steps a { flex-direction: column; align-items: flex-start; padding: 10px 9px; font-size: 11px; min-height: 105px; line-height: 1.4; } .flow-progress { margin-bottom: 23px; } .stage-actions { align-items: stretch; flex-direction: column; } .stage-actions .primary { align-self: flex-start; } }
 
+/* Compact full-catalog review: only the current ten summaries and one editor. */
+.catalog-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 22px; }
+.catalog-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.catalog-check input { width: auto; min-height: 24px; margin: 0; }
+.catalog-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.catalog-summary { min-width: 0; font-size: 14px; }
+.catalog-summary strong { font-size: 16px; }
+.catalog-description { margin: 4px 0; color: var(--muted); }
+.catalog-row-actions { display: flex; align-items: start; gap: 8px; }
+.catalog-row .dish-editor { grid-column: 1 / -1; min-width: 0; width: 100%; margin-bottom: 0; }
+.catalog-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; font-size: 13px; }
+.catalog-pagination span { text-align: center; }
+.review-save-bar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 0; border-top: 2px solid var(--ink); background: var(--white); }
+.review-save-bar p { margin: 0; font-size: 13px; font-weight: bold; }
+#menu-import-status { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .catalog-filters { grid-template-columns: minmax(0,1fr); } .catalog-row { grid-template-columns: minmax(0,1fr); gap: 6px; } .catalog-pagination { flex-wrap: wrap; } .catalog-pagination span { order: -1; flex-basis: 100%; } .review-save-bar { padding-bottom: max(12px, env(safe-area-inset-bottom)); } .review-save-bar button { width: 100%; } }
+
 /* Reviewed menu cards retain the diner palette, not dish-photo stand-ins. */
 #menu-dishes { margin: 28px 0; }
 .dish-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 20px; margin: 0 0 20px; background: var(--paper); }

@@ -39,10 +39,10 @@ The chosen wordmark stack is `ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS
 - Forms stack on phones; no fixed-width forms or desktop-only hover interactions.
 - Selected moods include a checkmark; state does not rely on colour alone.
 - Focus rings, native form labels, skip link, live feedback, and reduced-motion support are retained.
-- Decorative burger illustration is branding, not a restaurant dish image. Do not show it as recommendation evidence.
+- The local ForkCast logo in the hero is branding, not a restaurant dish image. Do not show it as recommendation evidence.
 
 ## Honest feature boundaries
-Dish recommendations uses real saved reviewed-menu results in server mode; its browser-only preview remains unavailable. Learned preferences remains an explicitly unconnected later-stage section. There is no fake recommendation data, preference inference, account system or website fetching. Explicit Qwen photo extraction and DeepSeek ranking are implemented in step 2; only saved reviewed-menu IDs/evidence may become cards. A synthetic endpoint checker remains separate from the dining workflow. In the actual Python app, profile, mood, links, reviews and resized meal photos persist to an isolated SQLite guest workspace. A separate restricted preview remains browser-only. Menu photos are local previews only. Old local drafts migrate only after explicit approval.
+Dish recommendations uses real saved reviewed-menu results in server mode; its browser-only preview remains unavailable. Learned preferences remains an explicitly unconnected later-stage section. There is no fake recommendation data, preference inference or account system. Website importing is an explicit step-3 action, never automatic link saving. Explicit Qwen photo extraction and DeepSeek ranking are implemented in step 2; only saved reviewed-menu IDs/evidence may become cards. A synthetic endpoint checker remains separate from the dining workflow. In the actual Python app, profile, mood, links, reviews and resized meal photos persist to an isolated SQLite guest workspace. A separate restricted preview remains browser-only. Selecting a menu photo is local preview only; explicit analysis sends it to the configured vision service. Old local drafts migrate only after explicit approval.
 
 Future backend work should populate these screens rather than replace the design system. Explicit dietary requirements take priority; unsupported ingredients, prices and safety claims must not be invented.
 
@@ -60,4 +60,23 @@ The composition prioritizes a concrete task and real saved state. No gradients, 
 - Cards use current menu names/prices and exact source quotes. Context labels distinguish favorites, dislikes, dietary needs and allergies. Unknown price/currency and staff-confirmation cautions remain visible, never safe/certified badges.
 - Selecting a photo is local; Analyze sends a resized metadata-free JPEG only on explicit action. No original menu-photo file persists. Saving the reviewed menu is distinct from Generate.
 - New profile/craving or menu edits invalidate prior results; late reads from an older locally saved revision are ignored rather than mislabeled as another-tab conflicts.
-- Links remain save-only until step 3. See `docs/step-2-manual-tests.md` for manual acceptance.
+- Saving a link remains save-only. Step 3 adds a separate explicit Read menu from link action; see its contract and checklist.
+
+## Step-3 public-link import
+- Preserve the craving-first three-step journey and photo/manual editor; website menus are an additional source, not a new competing tab.
+- Read the current URL only on explicit action; confirm replacing saved/dirty work. Saved entries offer an explicit Read saved menu action beside Visit/Remove, preserving a separately typed URL. Keep bookmark saving separate from extraction. Browser-only preview cannot import.
+- Imported menus remain unreviewed until saved. Ordinary edits retain the server-owned final source URL/type; manual/photo replacement removes old URL provenance.
+- Show the actual used source link in review and recommendation context. Render untrusted text with textContent and safe DOM anchors, never injected markup.
+- Reuse the app-wide save/AI lock and dirty-editor base-revision guard. Failed imports preserve URL/input/saved work, and messages offer a direct menu URL, photo, or manual fallback.
+- One-level same-origin discovery and text-only PDFs are deliberate bounds; do not imply all websites or scanned PDFs work. Source content can be outdated. Background link imports support a 500-dish review catalog; single-photo extraction and the compatible legacy endpoint retain smaller limits.
+- Acceptance: `docs/step-3-manual-tests.md`; exact API/security contract: `docs/step-3-contract.md`.
+
+
+## Large-menu review extension
+- Keep the existing Corner Diner tokens and craving-first navigation; this is not a redesign.
+- Use ten compact rows per page, full-catalog name/description/category search, category and unknown-price filters, and one expandable editor at a time. The stable-ID JavaScript catalog—not the visible DOM—is the complete draft.
+- Preserve off-page edits, failed-save inputs, base revisions and manual-replacement intent. Show changed-dish counts and sticky reviewed-save controls. Review remains mandatory after importing.
+- Show job phases, processed batches/pages, retained dishes, sanitized errors, cooperative cancellation and explicit retry. Reconnect by reading status; do not restart AI on reload or claim a job stopped because polling lost its connection.
+- Preserve server-owned source/page receipts and partial-coverage warnings. An import finishing is not proof of the entire website inventory.
+- Recommendation counts distinguish the entire catalog screened from the at-most-40 AI shortlist; never imply all 500 dishes were sent to DeepSeek.
+- Acceptance and exact boundaries: `large-menu-manual-tests.md` and `large-menu-contract.md`. Physical-phone/Safari behavior remains separate from automated viewport checks.

@@ -55,6 +55,7 @@ def write_state(settings, cookie, state, revision, clear=False):
         if row[0] != revision:
             raise HTTPException(409, 'State changed; reload before retrying')
         if clear:
+            db.execute('DELETE FROM import_jobs WHERE guest_id=?', (guest_id(cookie),))
             db.execute('DELETE FROM workflows WHERE guest_id=?', (guest_id(cookie),))
         db.execute('UPDATE guests SET state=?, revision=?, updated_at=? WHERE id=?', (json.dumps(state), revision + 1, now, guest_id(cookie)))
     return {'state': state, 'revision': revision + 1}
