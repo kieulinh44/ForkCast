@@ -110,6 +110,19 @@ Normal ForkCast Sign out clears that user's app session, not necessarily the bro
 
 Use [the Step-6 manual checklist](docs/step-6-manual-tests.md) for gate, phone access, account isolation, AI workflows, restart/stop and failure checks. [The Step-6 contract](docs/step-6-contract.md) records the intended safety boundary. Paid hosting remains an optional future choice, not something created by this stage.
 
+## API endpoints (class services)
+
+ForkCast uses only the two course-provided OpenAI-compatible services (DeepSeek text and Qwen vision), configured server-side in a gitignored `.env`. All AI calls are OpenAI-compatible `POST {base}/chat/completions` requests (with `GET {base}/models` used to verify the configured model at setup) and run **only on explicit user actions** — never on page load. No external API platforms are used, so no extra API keys are needed for evaluation.
+
+| Use case | Service | When it is called |
+| --- | --- | --- |
+| Menu-photo recognition → editable dish list (name, price, currency) | Qwen (vision) | User clicks "Analyze photo with AI" |
+| Menu text extraction from a website/PDF/image link, with source-quote verification | DeepSeek (text) | User clicks "Read menu from link" |
+| Dish recommendations ranked against the reviewed menu, with quoted evidence | DeepSeek (text) | User clicks "Generate recommendations" |
+| Preference suggestions from saved meal-review notes | DeepSeek (text) | User clicks "Suggest preferences from my reviews" |
+
+The app's own API surface is documented in [docs/backend.md](docs/backend.md) (`/api/health`, `/api/state`, `/api/menu`, `/api/menu/extract`, `/api/menu/import`, `/api/recommendations`, `/api/personalization/analyze`, plus account and import-job routes).
+
 ## Check the class services
 
 Run only when you intend to make the small synthetic API requests:
