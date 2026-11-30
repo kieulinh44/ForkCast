@@ -153,7 +153,8 @@ def _connection(host, port, scheme, address, deadline):
     return connection, timers, active_socket
 
 
-def fetch_public(url: str, *, deadline: float | None = None, max_bytes: int = 3 * 1024 * 1024) -> FetchedDocument:
+def fetch_public(url: str, *, deadline: float | None = None, max_bytes: int = 3 * 1024 * 1024,
+                 allow_json: bool = False) -> FetchedDocument:
     """GET an internet document. deadline, when supplied, is monotonic time."""
     if type(max_bytes) is not int or not 1 <= max_bytes <= 10 * 1024 * 1024:
         raise ValueError("Invalid trusted download limit")
@@ -185,8 +186,11 @@ def fetch_public(url: str, *, deadline: float | None = None, max_bytes: int = 3 
             if response.status != 200:
                 raise _error('Website did not return an accessible menu document.', 502)
             content_type = response.getheader('Content-Type', '').split(';', 1)[0].strip().lower()
-            if content_type not in {'text/html', 'application/xhtml+xml', 'application/pdf',
-                                    'image/jpeg', 'image/png', 'image/webp', 'text/plain'}:
+            allowed_types = {'text/html', 'application/xhtml+xml', 'application/pdf',
+                             'image/jpeg', 'image/png', 'image/webp', 'text/plain'}
+            if allow_json:
+                allowed_types.add('application/json')
+            if content_type not in allowed_types:
                 raise _error('Website must return HTML, PDF, JPEG, PNG, WebP, or plain text.')
             if response.getheader('Content-Encoding', 'identity').strip().lower() != 'identity':
                 raise _error('Website returned an unsupported content encoding.')

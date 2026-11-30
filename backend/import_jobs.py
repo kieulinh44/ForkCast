@@ -47,10 +47,13 @@ def collect_items(job, limit: int | None=500):
     return items[:limit] if limit is not None else items
 
 
-def _read(db, ident, jid=None):
+def _read(db, ident, jid=None, active_only=False):
     snapshot(db, ident)
     if jid is None:
-        row = db.execute('SELECT data FROM import_jobs WHERE guest_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1', (ident,)).fetchone()
+        if active_only:
+            row = db.execute("SELECT data FROM import_jobs WHERE guest_id=? AND status IN ('queued','running','cancelling') ORDER BY created_at DESC, rowid DESC LIMIT 1", (ident,)).fetchone()
+        else:
+            row = db.execute('SELECT data FROM import_jobs WHERE guest_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1', (ident,)).fetchone()
     else:
         row = db.execute('SELECT data FROM import_jobs WHERE guest_id=? AND id=?', (ident,jid)).fetchone()
     if row is None:
@@ -90,10 +93,10 @@ def recover_jobs(settings):
                 _save(db,job)
 
 
-def get_job(settings, cookie, jid=None):
+def get_job(settings, cookie, jid=None, *, active_only=False):
     recover_jobs(settings)
     with connection(settings) as db:
-        job = _read(db, guest_id(cookie), jid)
+        job = _read(db, guest_id(cookie), jid, active_only)
     return {'job':summary(job) if job else None}
 
 
@@ -115,6 +118,8 @@ def start_job(settings, cookie, body, transport=None, fetcher=None, retry_id=Non
             db.execute('BEGIN IMMEDIATE')
             snapshot(db,ident,body)
             previous = _read(db,ident,retry_id) if retry_id else None
+            if not settings.text.configured and not settings.vision.configured:
+                raise HTTPException(503, 'Menu-reading AI service is not configured')
             if previous and previous['status'] in ACTIVE:
                 raise HTTPException(409,'Import is still running')
             job = {'id':secrets.token_urlsafe(18), 'guest_id':ident, 'url':previous['url'] if previous else body.url,
@@ -345,6 +350,13 @@ def _extract_batches(settings,cookie,jid,transport,document=None):
             _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(result=result,postprocess_pending=len(result['items'])>=40))
             pending.extend(_postprocess_batch(settings,cookie,jid,index))
         except HTTPException as exc:
+            service = settings.vision if batch.get('image') else settings.text
+            label = 'Image' if batch.get('image') else 'Text'
+            if exc.status_code == 503:
+                reason = (f'{label} menu-reading service is not configured. Configure it on the server, restart ForkCast, and try again.'
+                          if not service.configured else
+                          f'{label} menu-reading service is unavailable. Check System status and the server connection, then retry.')
+                raise SourceError(reason) from None
             _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(error='This source batch could not be verified. Retry explicitly.'))
             if exc.status_code in (401,403,409,429):
                 raise
@@ -416,6 +428,15 @@ def _run(settings,cookie,jid,transport,fetcher,resources,key):
             document = (fetcher or fetch_public)(job['url'],deadline=planning,max_bytes=10*1024*1024)
             _checkpoint(settings,cookie,jid,'parsing')
             links,_ = _parse_document(settings,cookie,jid,document)
+            if not _checkpoint(settings,cookie,jid)['batches']:
+                from .menu_source_adapters import resolve_official_menu
+                adapted = resolve_official_menu(document, fetcher or fetch_public,
+                                                 deadline=planning, max_bytes=10*1024*1024)
+                if adapted:
+                    document, adapter, _ = adapted
+                    _checkpoint(settings,cookie,jid,'parsing')
+                    links,_ = _parse_document(settings,cookie,jid,document,True)
+                    _checkpoint(settings,cookie,jid,mutate=lambda j:j['source'].update(source_adapter=adapter))
             from urllib.parse import urlsplit
             import re
             direct=re.search(r'(?:^|[/_.-])menus?(?:$|[/_.-])',urlsplit(document.url).path.lower())
@@ -472,7 +493,11 @@ def _run(settings,cookie,jid,transport,fetcher,resources,key):
         stats=summary(job)
         status = 'partial' if job['limits_reached'] or stats['completed_batches']<stats['total_batches'] else 'complete'
         job.update(status=status,phase=status,committed=True)
-        menu.update(reviewed=False,source='website',**job['source'],import_summary={k:summary(job)[k] for k in ('status','total_batches','completed_batches','failed_batches','total_pages','processed_pages')},warnings=['Imported menu may be incomplete or outdated. Review every dish and price.'])
+        warnings=['Imported menu may be incomplete or outdated. Review every dish and price.']
+        if job['source'].get('source_adapter') == 'olive_garden_base_pdf':
+            from .menu_source_adapters import OLIVE_GARDEN_WARNING
+            warnings.insert(0,OLIVE_GARDEN_WARNING)
+        menu.update(reviewed=False,source='website',**job['source'],import_summary={k:summary(job)[k] for k in ('status','total_batches','completed_batches','failed_batches','total_pages','processed_pages')},warnings=warnings)
         menu['import_summary']['limits_reached'] = job['limits_reached']
         with connection(settings) as db:
             db.execute('BEGIN IMMEDIATE')

@@ -109,6 +109,15 @@ def import_menu_url(settings, cookie, body, transport=None):
             discovered = False
             document = fetch_public(body.url, deadline=deadline)
             text, links, source_type = document_text(document)
+            adapter_warning = None
+            if source_type == 'html' and not normalized(text):
+                from .menu_source_adapters import resolve_official_menu
+                adapted = resolve_official_menu(document, fetch_public, deadline=deadline,
+                                                 max_bytes=3 * 1024 * 1024)
+                if adapted:
+                    document, _, adapter_warning = adapted
+                    text, links, source_type = document_text(document)
+                    discovered = True
             def extract_document(document, text, source_type):
                 check_completion_deadline()
                 read_workflow(settings, cookie, body)
@@ -153,7 +162,8 @@ def import_menu_url(settings, cookie, body, transport=None):
                 item['id'] = secrets.token_urlsafe(12)
             menu.update(reviewed=False, source='website', source_url=document.url,
                         source_requested_url=body.url, source_type=source_type, source_discovered=discovered,
-                        warnings=[*menu.get('warnings', []), 'Imported menu may be incomplete, outdated, or incorrect. Up to 40 dishes are extracted. Check the source and review every dish, price, and currency before saving.'])
+                        warnings=[*menu.get('warnings', []), *([adapter_warning] if adapter_warning else []),
+                                  'Imported menu may be incomplete, outdated, or incorrect. Up to 40 dishes are extracted. Check the source and review every dish, price, and currency before saving.'])
             return write_workflow(settings, cookie, body, menu)
 
 

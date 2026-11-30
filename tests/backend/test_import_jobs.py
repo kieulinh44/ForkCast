@@ -53,7 +53,8 @@ def test_job_publishes_grounded_unreviewed_menu_atomically(api):
     assert menu['items'][0]['name'] == 'Soup'
     assert menu['reviewed'] is False and menu['source_url'] == URL
     assert menu['import_summary']['status'] == 'complete'
-    assert api.get('/api/menu/import-jobs/active').json()['job']['id'] == job['id']
+    assert api.get('/api/menu/import-jobs/active').json()['job'] is None
+    assert api.get('/api/menu/import-jobs/latest').json()['job']['id'] == job['id']
     other = TestClient(api.app); other.get('/api/state')
     assert other.get('/api/menu/import-jobs/'+job['id']).status_code == 404
 
@@ -97,6 +98,7 @@ def test_running_job_cannot_late_publish_after_cancel_clear_or_stale(api,action)
     jid = start(api)
     try:
         assert entered.wait(5)
+        assert api.get('/api/menu/import-jobs/active').json()['job']['id']==jid
         assert api.post('/api/menu/import-jobs',headers=H,json={**V,'url':URL}).status_code==429
         if action=='cancel':
             response=api.post('/api/menu/import-jobs/'+jid+'/cancel',headers=H,json={})
@@ -201,7 +203,7 @@ def test_real_anchor_discovery_selects_only_verified_source_and_falls_back(api,c
         return model_response([] if text=='Enable JavaScript' else [{'name':'Salad' if 'Salad' in text else 'Soup','evidence':'Salad 9' if 'Salad' in text else 'Soup 12'}])
     api.app.state.model_transport=httpx.MockTransport(respond)
     job=wait_job(api,start(api,url=home))
-    assert job['status']=='complete',job
+    assert job['status']=='complete',json.dumps(job)
     menu=api.get('/api/menu').json()['menu']
     assert menu['source_url']==(home+'menu-a-current' if candidate=='valid' else home)
     assert menu['source_discovered']==(candidate=='valid')
@@ -238,6 +240,39 @@ def test_empty_js_shell_fails_without_ai_and_preserves_prior_work(api):
     assert api.get('/api/menu').json()['menu']['items'][0]['name']=='Existing'
 
 
+def test_olive_garden_js_shell_uses_official_base_menu_pdf(api):
+    from test_menu_pdf_pages import mixed_pdf
+    page='Olive Garden\nClassic EntrÃ©es\nTour of Italy 21.99'
+    pdf=mixed_pdf([page])
+    requested='https://www.olivegarden.com/menu/classic-entrees'
+    config_url='https://www.olivegarden.com/web-api/menu/pdf'
+    pdf_url='https://media.olivegarden.com/images/site/pdf/Base_Menu.pdf'
+    config={'pdfMenuConfig':{'staticURL':'https://media.olivegarden.com/images/site/pdf/',
+                             'restMenuConfig':[{'locationNum':1001,'fileName':'Base_Menu.pdf'},
+                                               {'locationNum':1002,'fileName':'Base_Menu.pdf'}]}}
+    calls=[]
+    def fetch(url,**kw):
+        calls.append((url,kw))
+        if url==requested:
+            return SimpleNamespace(url=url,content_type='text/html',content=b'<div id="__next"></div><script>app()</script>')
+        if url==config_url:
+            assert kw['allow_json'] is True and kw['max_bytes']==512*1024
+            return SimpleNamespace(url=url,content_type='application/json',content=json.dumps(config).encode())
+        assert url==pdf_url
+        return SimpleNamespace(url=url,content_type='application/pdf',content=pdf)
+    api.app.state.import_fetcher=fetch
+    api.app.state.model_transport=httpx.MockTransport(
+        lambda request:model_response([{'name':'Tour of Italy','price':21.99,'evidence':'Tour of Italy 21.99'}]))
+    job=wait_job(api,start(api,url=requested))
+    assert job['status']=='complete',job
+    menu=api.get('/api/menu').json()['menu']
+    assert menu['source_requested_url']==requested
+    assert menu['source_url']==pdf_url and menu['source_type']=='pdf'
+    assert menu['source_discovered'] is True
+    assert 'location-independent base-menu PDF' in ' '.join(menu['warnings'])
+    assert [call[0] for call in calls]==[requested,config_url,pdf_url]
+
+
 def test_remote_image_job_uses_validated_vision_and_caches_no_bytes(api):
     import io
     from PIL import Image
@@ -248,14 +283,15 @@ def test_remote_image_job_uses_validated_vision_and_caches_no_bytes(api):
     app=create_app(api.app.state.settings)
     client=TestClient(app);client.get('/api/state')
     app.state.import_fetcher=lambda url,**kw:SimpleNamespace(url=url,content_type='image/png',content=content)
+    payloads=[]
     def respond(request):
-        payload=json.loads(request.content)
-        assert payload['model']=='vision-test'
-        assert payload['messages'][1]['content'][1]['image_url']['url'].startswith('data:image/png;base64,')
+        payload=json.loads(request.content);payloads.append(payload)
         return httpx.Response(200,json={'model':'vision-test','choices':[{'finish_reason':'stop','message':{'content':json.dumps({'items':[{'name':'Soup'}]})}}]})
     app.state.model_transport=httpx.MockTransport(respond)
     job=wait_job(client,start(client))
-    assert job['status']=='complete',job
+    assert job['status']=='complete',json.dumps({'job':job,'payloads':payloads})
+    assert payloads[0]['model']=='vision-test'
+    assert payloads[0]['messages'][1]['content'][1]['image_url']['url'].startswith('data:image/png;base64,')
     from backend.storage import connection
     with connection(app.state.settings) as db:
         raw=db.execute('SELECT data FROM import_jobs WHERE id=?',(job['id'],)).fetchone()[0]
@@ -284,10 +320,36 @@ def test_thread_start_failure_marks_terminal_and_releases_reservations(api,monke
     monkeypatch.setattr(threading.Thread,'start',fail)
     with pytest.raises(RuntimeError,match='synthetic startup failure'):
         start(api)
-    failed=api.get('/api/menu/import-jobs/active').json()['job']
+    assert api.get('/api/menu/import-jobs/active').json()['job'] is None
+    failed=api.get('/api/menu/import-jobs/latest').json()['job']
     assert failed['status']=='failed'
     monkeypatch.setattr(threading.Thread,'start',original)
     assert wait_job(api,start(api))['status']=='complete'
+
+
+def test_unconfigured_menu_ai_rejects_start_without_persisting_job(tmp_path):
+    app=create_app(Settings(db_path=tmp_path/'unconfigured.db'))
+    client=TestClient(app);client.get('/api/state')
+    response=client.post('/api/menu/import-jobs',headers=H,json={**V,'url':URL})
+    assert response.status_code==503
+    assert response.json()['detail']=='Menu-reading AI service is not configured'
+    assert client.get('/api/menu/import-jobs/active').json()['job'] is None
+    assert client.get('/api/menu/import-jobs/latest').json()['job'] is None
+
+
+def test_text_source_preserves_unconfigured_service_reason_when_vision_is_available(tmp_path):
+    app=create_app(Settings(db_path=tmp_path/'vision-only.db',
+                            vision=Service('https://example.invalid/v1','synthetic','vision-test')))
+    app.state.import_fetcher=lambda url,**kw:SimpleNamespace(url=url,content_type='text/plain',content=b'Soup 12')
+    app.state.model_transport=httpx.MockTransport(lambda request:pytest.fail('unconfigured text service reached transport'))
+    client=TestClient(app);client.get('/api/state')
+    response=client.post('/api/menu/import-jobs',headers=H,json={**V,'url':URL})
+    assert response.status_code==202
+    job=wait_job(client,response.json()['job']['id'])
+    assert job['status']=='failed' and job['failed_batches']==0
+    assert job['errors']==[{'batch_id':'planning','detail':'Text menu-reading service is not configured. Configure it on the server, restart ForkCast, and try again.'}]
+    assert client.get('/api/menu/import-jobs/active').json()['job'] is None
+    assert client.get('/api/menu/import-jobs/latest').json()['job']['id']==job['id']
 
 
 def test_capped_model_frames_are_split_without_losing_verified_items(api):

@@ -176,6 +176,11 @@ def create_app(settings=None):
     @app.get('/api/menu/import-jobs/active')
     def active_import_job(request: Request):
         from .import_jobs import get_job
+        return get_job(settings, request_workspace(request), active_only=True)
+
+    @app.get('/api/menu/import-jobs/latest')
+    def latest_import_job(request: Request):
+        from .import_jobs import get_job
         return get_job(settings, request_workspace(request))
 
     @app.get('/api/menu/import-jobs/{jid}')

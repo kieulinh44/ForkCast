@@ -247,6 +247,36 @@ def test_homepage_discovers_real_menu_anchor_and_keeps_final_url(api,monkeypatch
     assert menu['source_discovered'] is True and menu['source_type']=='html'
 
 
+def test_sync_import_uses_official_olive_garden_base_menu_pdf(api,monkeypatch):
+    from types import SimpleNamespace
+    from test_menu_pdf_pages import mixed_pdf
+    from backend import web_import
+    requested='https://www.olivegarden.com/menu/classic-entrees'
+    config_url='https://www.olivegarden.com/web-api/menu/pdf'
+    pdf_url='https://media.olivegarden.com/images/site/pdf/Base_Menu.pdf'
+    config={'pdfMenuConfig':{'staticURL':'https://media.olivegarden.com/images/site/pdf/',
+                             'restMenuConfig':[{'fileName':'Base_Menu.pdf'}]}}
+    def fetch(url,**kw):
+        if url==requested:
+            return SimpleNamespace(url=url,content_type='text/html',content=b'<div id="__next"></div>')
+        if url==config_url:
+            assert kw['allow_json'] is True
+            return SimpleNamespace(url=url,content_type='application/json',content=json.dumps(config).encode())
+        assert url==pdf_url
+        return SimpleNamespace(url=url,content_type='application/pdf',content=mixed_pdf(['Tour of Italy 21.99']))
+    monkeypatch.setattr(web_import,'fetch_public',fetch)
+    api.app.state.model_transport=httpx.MockTransport(lambda request:httpx.Response(200,json={
+        'model':'text-test','choices':[{'finish_reason':'stop','message':{'content':json.dumps(
+            {'items':[{'name':'Tour of Italy','price':21.99,'evidence':'Tour of Italy 21.99'}]})}}]}))
+    api.get('/api/state')
+    result=api.post('/api/menu/import',headers=H,json={**V,'url':requested})
+    assert result.status_code==200,result.text
+    menu=result.json()['menu']
+    assert menu['source_url']==pdf_url and menu['source_type']=='pdf'
+    assert menu['source_discovered'] is True
+    assert 'location-independent base-menu PDF' in ' '.join(menu['warnings'])
+
+
 def test_homepage_unreadable_candidates_preserve_previous_menu(api,monkeypatch):
     from types import SimpleNamespace
     from fastapi import HTTPException

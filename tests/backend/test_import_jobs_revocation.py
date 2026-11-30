@@ -12,7 +12,8 @@ from test_auth import TestClient, PASSWORD, client, headers, register
 
 @pytest.mark.parametrize('fetch_fails', [False, True])
 def test_revoked_import_worker_exits_without_finalization_write(client, monkeypatch, fetch_fails):
-    from backend import import_jobs, inference, web_import
+    from backend import import_jobs, inference, pipeline, web_import
+    from backend.config import Service
 
     entered, release = Event(), Event()
     workers, failures = [], []
@@ -30,7 +31,10 @@ def test_revoked_import_worker_exits_without_finalization_write(client, monkeypa
 
     monkeypatch.setattr(threading, 'excepthook', failures.append)
     monkeypatch.setattr(inference, 'complete_json', forbidden)
+    monkeypatch.setattr(pipeline, 'complete_json', forbidden)
     monkeypatch.setattr(web_import, 'fetch_public', forbidden)
+    object.__setattr__(client.app.state.settings, 'text',
+                       Service('https://example.invalid/v1','synthetic','text-test'))
     client.app.state.import_fetcher = fetch
     assert register(client).status_code == 200
     h = headers(client)

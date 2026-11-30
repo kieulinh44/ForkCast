@@ -10,7 +10,7 @@ DATA_ROUTES = [
     ('GET','/api/state'), ('PUT','/api/state'), ('DELETE','/api/state'),
     ('GET','/api/menu'), ('PUT','/api/menu'), ('DELETE','/api/menu'),
     ('POST','/api/menu/extract'), ('POST','/api/menu/import'),
-    ('POST','/api/menu/import-jobs'), ('GET','/api/menu/import-jobs/active'),
+    ('POST','/api/menu/import-jobs'), ('GET','/api/menu/import-jobs/active'), ('GET','/api/menu/import-jobs/latest'),
     ('GET','/api/menu/import-jobs/other'), ('POST','/api/menu/import-jobs/other/cancel'),
     ('POST','/api/menu/import-jobs/other/retry'), ('POST','/api/recommendations'),
     ('GET','/api/personalization'), ('POST','/api/feedback'),
@@ -185,6 +185,7 @@ def test_cross_account_canonical_and_job_ids_cannot_be_read_or_mutated(client):
     assert b.get('/api/menu',headers=bh).json()['menu'] is None
     assert b.get('/api/personalization',headers=bh).json()['preferences'] == []
     assert b.get('/api/menu/import-jobs/active',headers=bh).json() == {'job':None}
+    assert b.get('/api/menu/import-jobs/latest',headers=bh).json() == {'job':None}
     assert b.get('/api/menu/import-jobs/private-job',headers=bh).status_code == 404
     assert b.post('/api/menu/import-jobs/private-job/cancel',json={},headers=bh).status_code == 404
     assert b.post('/api/menu/import-jobs/private-job/retry',json={'state_revision':0,'menu_revision':0},headers=bh).status_code == 404

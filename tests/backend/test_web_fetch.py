@@ -130,6 +130,13 @@ def test_response_limits_fail_closed(monkeypatch, wire):
     assert 'secret' not in caught.value.detail
 
 
+def test_json_is_available_only_for_explicit_internal_adapter_fetch(monkeypatch):
+    from backend.web_fetch import fetch_public
+    transport(monkeypatch, [response(b'{}', b'Content-Type: application/json\r\n')])
+    document = fetch_public('http://example.com', allow_json=True)
+    assert document.content_type == 'application/json' and document.content == b'{}'
+
+
 @pytest.mark.parametrize('mime', ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'text/plain'])
 def test_explicit_document_types(monkeypatch, mime):
     from backend.web_fetch import fetch_public

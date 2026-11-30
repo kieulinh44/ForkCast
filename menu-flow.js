@@ -236,7 +236,9 @@
       window.ForkCastAuth?.assertWorkspace?.(identity);
       window.ForkCastAuth?.requireReload?.(response.status);
       if (!response.ok && response.status === 404) { const error = new Error('Menu reading is unavailable on this server.'); error.status = 404; throw error; }
-      if (!response.ok && path === '/api/menu/import' && response.status !== 409) {
+      const importStart = method === 'POST' && (path === '/api/menu/import' ||
+        (path === '/api/menu/import-jobs' && response.status === 503));
+      if (!response.ok && importStart && response.status !== 409) {
         const explanation = {
           422: 'No readable menu was found at this link. Try a direct menu URL',
           413: 'This website menu is too large to read',
@@ -245,7 +247,9 @@
           503: 'Menu reading is temporarily unavailable',
           429: 'Menu reading is busy. Wait before trying again'
         }[response.status] || 'This menu link could not be read';
-        throw new Error(`${explanation}. Upload a menu photo or enter dishes manually instead. Your previous work and link are still here.`);
+        const error = new Error(`${explanation}. Upload a menu photo or enter dishes manually instead. Your previous work and link are still here.`);
+        error.status = response.status;
+        throw error;
       }
       if (!response.ok) {
         const error = new Error(response.status === 409 ? 'Data changed in another tab. Reload before saving; your current input is still here.' : response.status === 422 ? 'Could not use these details. Check the photo or menu fields and retry.' : 'The AI or server request failed. Your previous work is still here; retry.');
@@ -374,9 +378,9 @@
         let result;
         try { result = await start(); }
         catch(error) {
-          if (error.legacyImport || (error.status && error.status < 500)) throw error;
+          if (error.legacyImport || error.status) throw error;
           importMessage('The start response was lost. Checking the existing import without starting another…');
-          result = await readJob('/api/menu/import-jobs/active',version);
+          result = await readJob('/api/menu/import-jobs/latest',version);
           if(version !== epoch)return;
           if (!result?.job) throw new Error('No active import was found. Your previous work is unchanged. Choose Read explicitly to try again.');
         }
@@ -387,7 +391,7 @@
         }
         if (!validJob(result?.job)) {
           importMessage('The start response could not be read. Checking the existing import without starting another…');
-          result = await readJob('/api/menu/import-jobs/active',version);
+          result = await readJob('/api/menu/import-jobs/latest',version);
           if (version !== epoch) return;
           if (!result?.job) throw new Error('No active import was found. Your previous work is unchanged. Choose Read explicitly to try again.');
         }
@@ -520,6 +524,11 @@
         result = await readJob('/api/menu/import-jobs/active',version);
         if(version !== epoch || !result.job) return;
         currentJob=result.job;
+        if (['failed','cancelled','interrupted'].includes(currentJob.status)) {
+          currentJob=null;
+          jobControls();
+          return;
+        }
         if (terminalJobs.has(currentJob.status) && Number.isSafeInteger(currentJob.menu_revision) && currentJob.menu_revision <= envelope.menu_revision) {
           jobMessage(currentJob);jobControls();
           return; // Already loaded this publication or a newer review/result.
