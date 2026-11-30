@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 360" role="img" aria-labelledby="title desc">
+  <title id="title">Lemon tart with cream and lemon slice</title>
+  <desc id="desc">A warm illustrated lemon tart with a whipped cream mound, lemon slice and small leaf.</desc>
+  <defs>
+    <linearGradient id="crust" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f0c17a"/><stop offset=".48" stop-color="#c9823f"/><stop offset="1" stop-color="#a76032"/></linearGradient>
+    <linearGradient id="custard" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#fff18a"/><stop offset=".55" stop-color="#f5d23e"/><stop offset="1" stop-color="#e3ae22"/></linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffefa"/><stop offset="1" stop-color="#eee8dc"/></linearGradient>
+    <linearGradient id="lemon" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff7a1"/><stop offset=".6" stop-color="#ffd83b"/><stop offset="1" stop-color="#e8af18"/></linearGradient>
+    <filter id="softShadow" x="-25%" y="-30%" width="150%" height="170%"><feGaussianBlur stdDeviation="8"/></filter>
+    <filter id="watercolor" x="-8%" y="-8%" width="116%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="8" result="grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="grain" scale="1.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <clipPath id="shellClip"><path d="M91 181c8 77 57 121 169 121s161-44 169-121l-25-20H116Z"/></clipPath>
+  <ellipse cx="260" cy="310" rx="174" ry="21" fill="#6f5c22" opacity=".16" filter="url(#softShadow)"/>
+  <ellipse cx="260" cy="285" rx="184" ry="43" fill="#fffdf4" stroke="#dfd3b6" stroke-width="3" transform="rotate(-2 260 285)"/>
+  <ellipse cx="260" cy="283" rx="154" ry="28" fill="#f6efdf" stroke="#ead9b1" stroke-width="2" transform="rotate(-2 260 283)"/>
+
+  <!-- fluted tart shell -->
+  <path d="M91 181c8 77 57 121 169 121s161-44 169-121l-25-20H116Z" fill="url(#crust)" stroke="#a96334" stroke-width="4" filter="url(#watercolor)"/>
+  <path d="M101 183c17 29 69 47 159 47s142-18 159-47" fill="none" stroke="#f1bd72" stroke-width="8" opacity=".65"/>
+  <g clip-path="url(#shellClip)">
+    <path d="M122 203c5 31 9 55 14 75M151 218c4 28 7 47 11 65M184 227c2 24 4 40 6 56M222 232v54M260 234v57M298 232c-2 25-4 41-6 55M336 227c-2 24-4 40-6 56M369 218c-4 28-7 47-11 65M398 203c-5 31-9 55-14 75" fill="none" stroke="#995a31" stroke-width="6" opacity=".43" stroke-linecap="round"/>
+  </g>
+  <path d="M106 181c10-20 28-31 50-31h208c22 0 40 11 50 31-19 34-75 54-154 54s-135-20-154-54Z" fill="url(#custard)" stroke="#d29c27" stroke-width="4" filter="url(#watercolor)"/>
+  <path d="M137 180c35 19 74 27 123 27 50 0 90-8 124-27" fill="none" stroke="#fff39a" stroke-width="10" opacity=".8" stroke-linecap="round"/>
+
+  <!-- soft whipped cream mound -->
+  <path d="M203 164c-15-20-5-43 18-47-4-25 22-42 44-26 20-22 54-5 48 22 25 3 35 34 15 50-20 16-100 24-125 1Z" fill="url(#cream)" stroke="#e7dfd1" stroke-width="3" filter="url(#watercolor)"/>
+  <path d="M218 143c18 13 58 17 91 1M226 126c17 12 42 13 62 3" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+
+  <!-- large lemon slice leaning against the cream -->
+  <g transform="rotate(-17 176 151)">
+    <circle cx="176" cy="151" r="57" fill="#f4c92e" stroke="#d6a51d" stroke-width="5"/>
+    <circle cx="176" cy="151" r="45" fill="url(#lemon)" stroke="#fff2a0" stroke-width="4"/>
+    <path d="M176 108v86M133 151h86M146 121l60 60M206 121l-60 60" stroke="#fffbe0" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="176" cy="151" r="5" fill="#e9b726"/>
+  </g>
+  <path d="M194 91c13-20 30-26 46-17-8 17-22 25-46 17Z" fill="#6f8c4e" stroke="#55723d" stroke-width="3" transform="rotate(-14 218 84)"/>
+  <path d="M205 91c13-8 24-13 36-16" stroke="#b5c982" stroke-width="3" fill="none"/>
+
+  <!-- a few restrained crumbs/highlights -->
+  <circle cx="109" cy="267" r="4" fill="#d5a33d"/><circle cx="407" cy="266" r="4" fill="#d5a33d"/><circle cx="422" cy="288" r="3" fill="#d5a33d"/>
+</svg>

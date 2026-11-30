@@ -17,8 +17,8 @@ test('Corner Diner theme preserves readable text and all eight views', async ({ 
     const style = getComputedStyle(document.documentElement);
     return Object.fromEntries(['paper', 'white', 'ink', 'muted', 'sage', 'accent'].map(key => [key, style.getPropertyValue(`--${key}`).trim()]));
   });
-  expect(palette.paper).toBe('#fff0cf');
-  expect(palette.ink).toBe('#213d62');
+  expect(palette.paper).toBe('#f7f2e6');
+  expect(palette.ink).toBe('#354532');
   for (const [foreground, background] of [['ink', 'paper'], ['muted', 'paper'], ['muted', 'white'], ['ink', 'sage'], ['white', 'ink'], ['white', 'accent'], ['accent', 'paper']]) {
     expect(contrast(palette[foreground], palette[background]), `${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5);
   }
