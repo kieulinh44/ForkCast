@@ -1,0 +1,39 @@
+# Step 6 contract — free temporary classroom demo
+
+Approved: a Cloudflare Quick Tunnel to a separately running ForkCast demo instance on this Mac, temporary HTTPS/mobile/class access, access protection, private isolated persistent demo database, start/status/stop instructions, README limitations and a full manual checklist. No paid host/account/domain, Docker installation, Git commit/push, automatic public production deployment, or exposure of the existing port-8014 installation/private database.
+
+## Architecture and fixed interface
+
+- Normal localhost app on 8014 is untouched. Demo origin is separately bound to `127.0.0.1:8018` by default, never 0.0.0.0. Reject a busy port; do not stop an unrelated listener.
+- `scripts/demo.py start [--port 8018] [--data-dir PATH] [--cloudflared PATH]` runs a foreground supervisor. `status` prints safe URL/state/private access-file location, never the access code. `stop` stops only the verified matching supervisor and its own children. `--help` works without cloudflared/models/network.
+- Default data directory `~/.local/share/forkcast/demo/` mode0700; `forkcast.sqlite3` lives there, not in the repository. Never copy/migrate the user's normal database or overwrite `.env`. Reuse this separate demo DB across demo restarts; changed URL means a new browser guest cookie, but account sign-in can recover saved demo work on this same DB.
+- Each run creates a cryptographically random 32-byte URL-safe access code; username `demo`. Save `access.json` mode0600 containing `{url,username,access_code}` for the user's private viewing/sharing. The code is never printed in status/logs, command arguments, URL/query strings or committed files. Internal runtime/run files mode0600. SHA256 of the domain-separated random code (`forkcast-demo-access-v1:` + code) goes to child env; this is a random high-entropy gate token, not a user password hash.
+- Start cloudflared pointing only to the separate demo port, with isolated empty config and no-autoupdate. Discover and strictly validate its assigned `https://<one-label>.trycloudflare.com` URL (exclude api/www control hosts, no credentials/port/path). No wildcard allowed-host trust. Tunnel protocol HTTP/2 is acceptable for campus/firewall compatibility; report real failures rather than claim connectivity.
+- Once the URL is known, launch uvicorn `backend.demo:create_demo_app --factory`, one worker, host127.0.0.1, selected port, proxy headers on, forwarded allow IP **only 127.0.0.1**. Never trust `*`/arbitrary clients. Set exact domain config below. Health/readiness verifies the actual temporary HTTPS URL, unauthenticated rejection and authenticated health; fail closed and clean up on boot/tunnel failure.
+- Settings inherited from the existing `.env` may configure the existing class text/vision services SERVER SIDE only; do not print/copy their values to access files/status/browser. Class services remain HTTP/sample-only even though the browser uses HTTPS. No automatic model calls.
+- On macOS, supervise `caffeinate -i -w <supervisor pid>` while running if available; never change persistent system power preferences. It cannot promise running with the lid closed, no power or no internet.
+
+## Backend demo factory/gate (backend/demo.py)
+
+Environment contract:
+- `FORKCAST_DEMO_HOST`: exact validated one-label `*.trycloudflare.com` hostname, no scheme/path/wildcard/credentials/port.
+- `FORKCAST_DEMO_DATA_DIR`: explicit absolute separate private directory.
+- `FORKCAST_DEMO_ACCESS_HASH`: 64-lowerhex SHA256 as above.
+
+Factory must fail closed when config is absent/malformed; no permissive gate fallback. Construct ordinary app settings with exact hostname plus loopback health hosts, `secure_cookie=True`, and database at DEMO_DATA_DIR/forkcast.sqlite3. Prevent accidentally using repository/default production data paths. Set an isolated DB environment BEFORE importing backend.main because its global app is constructed at import. Keep backend.config/main/storage/auth unchanged unless the parent explicitly coordinates a necessary integration fix.
+
+Wrap ALL demo routes/assets/APIs, including health, with HTTP Basic challenge username demo + random access code. Validate bounded Authorization input, strict valid base64/UTF8, constant-time comparisons of hashed secret; strip the gate Authorization header before forwarding into the normal app. No credentials accepted in URL/query. Unauthorized HTTPS gets 401 and WWW-Authenticate; denied responses have no-store/nosniff/frame protection and no underlying app data; malformed auth fails safely. The gate is additional to normal accounts, not an account bypass. Do not hash with expensive Argon2 on every asset request: this generated random token has high entropy and can be SHA256 compared.
+
+All non-health demo requests require trusted HTTPS scope (403 without an HTTP Basic challenge on plaintext); local Basic-authenticated /api/health may support the supervisor's loopback readiness probe. Secure app/session cookies and existing nonce/Origin/CSRF/data isolation remain enforced. Strict normal allowed-host checking applies even to gate requests. HTTPS browser → Cloudflare → loopback origin is intentional; do not disable certificate verification or authenticate clients based on untrusted spoofable headers.
+
+## Lifecycle safety
+
+Never expose the bare ungated app while starting/stopping. Cleanup own children on startup failure, Ctrl+C, SIGTERM and tunnel exit; terminate/kill bounded only Popen children this supervisor created. No global pkill or killing by port. Prevent concurrent starts with same data directory; validate run identity/command/start time before stop/status and don't act on reused/stale/foreign PIDs. Failed start cleans private partial credentials/runtime state; durable DB remains. Stop invalidates public URL; no promise of fixed hostname/uptime. Gracefully close backend while avoiding publication into changed users; existing job recovery remains GET-only.
+
+Cloudflare Quick Tunnels require no account/domain, are temporary testing/development service with changing URL and no uptime guarantee; current docs list 200 in-flight requests and no SSE (ForkCast uses polling). We use our own gate rather than depend on new --allowed-mail availability. Only class/demo sample data; Cloudflare carries browser traffic, and anyone given the gate code can reach the demo, register accounts and invoke the class models. Do not publish the code with the URL.
+
+## Ownership and verification
+
+Launcher agent owns scripts/demo.py plus new tests/test_demo_launcher.py (or tests/backend/test_demo_launcher.py as appropriate). Gate agent owns backend/demo.py and tests/backend/test_demo_gate.py. Parent owns actual cloudflared install/network, docs, integration/end-to-end/clean-source/manual artifacts and review. Do not edit each other's files, `.env`, real DB, existing servers, Git staging/commit/push. No actual tunnels/ports/model requests by children; mock subprocesses/cloudflared/TLS responses for focused lifecycle tests. Parent handles actual loopback/public checks. Strict vertical RED/GREEN required.
+
+Parent must test actual temporary HTTPS URL: unauthenticated denied, wrong code denied, valid gate grants UI and health; no raw private/static files; Secure account cookies/nonce/Origin protection; create/sign-in/out/restore in isolated sample account; same DB restart persistence; public-source menu sample and tiny class model checks explicitly when needed; phone viewport and separately labeled real physical-phone camera/Safari manual tests. No paid resource or source push. Final README explains start/status/stop, private code file, different gate vs ForkCast account, fresh demo data, changing URL/cookies, awake Mac/network dependence, no uptime, HTTP class services and temporary-not-production status.

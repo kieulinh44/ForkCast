@@ -8,7 +8,7 @@
 
 The intended flow is **Cravings → Restaurant menu → Dish recommendations**. Tell ForkCast what you want to eat, provide the restaurant's menu, and receive suggestions based on that menu, your preferences, dietary requirements, and budget. Taste profile and Meal history are supporting destinations.
 
-## Current checkpoint: step 5 — optional accounts and returning users
+## Current checkpoint: step 6 — protected temporary HTTPS classroom demo
 
 **Working:** the Corner Diner responsive UI, Python API, SQLite guest workspaces, profile/craving/link/review persistence, resized meal-review photos, clear-saved-data, conflict detection, and a System status screen. Separate guest cookies isolate browsers; optional email/password accounts restore their own workspace across browsers connected to the same server. Old browser-only drafts are imported only after an explicit confirmation.
 
@@ -55,6 +55,61 @@ python scripts/preview.py --port 18014
 
 That separate preview explicitly uses browser-only storage. It never silently replaces a failed server save with a local save.
 
+## Free temporary class demo (Step 6 — not production hosting)
+
+**New to the demo? Read the [plain-language group and phone-access guide](docs/demo-group-guide.md).** It explains local versus demo copies, the two sign-ins, finding the private entrance code, sharing access, phone testing, and presenting. Group members only need a browser; ask the presenter privately for the current link/code. GitHub stores these files—it does not keep the demo running.
+
+This project uses a **Cloudflare Quick Tunnel** for a temporary, mobile-accessible classroom demonstration instead of paid hosting. The app runs on the presenting computer; Cloudflare supplies a temporary HTTPS link. No paid hosting subscription, domain, Cloudflare account or App Store release is required for this approach. It is a web demo, not a permanently hosted production service.
+
+### Start, status and stop
+
+First complete the local Python dependency setup above and install `cloudflared` from [Cloudflare's installation instructions](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/). On a Homebrew-equipped Mac, `brew install cloudflared` is one option. The implementation machine also has a privately installed, release-digest-verified binary under `~/.local/share/forkcast/tools/cloudflared`; this binary is not in Git and is not a requirement for other users to have Hermes.
+
+From the repository root:
+
+```sh
+# Keep this terminal open while demonstrating:
+.venv/bin/python scripts/demo.py start
+# If cloudflared is not on PATH, specify its path, for example on this Mac:
+# .venv/bin/python scripts/demo.py start --cloudflared "$HOME/.local/share/forkcast/tools/cloudflared"
+
+# In another terminal:
+.venv/bin/python scripts/demo.py status
+.venv/bin/python scripts/demo.py stop
+```
+
+Ctrl+C in the foreground start terminal also stops the demo. `--help` explains available options. The launcher must refuse an occupied demo port or concurrent start rather than kill/tunnel an unrelated app. Stop reports closure only after a matching private shutdown receipt confirms its owned children exited. If shutdown is unconfirmed, it fails closed and requires manual review instead of killing arbitrary PIDs or claiming success. Startup uses a 90-second readiness retry window; an in-flight network operation and shutdown can add time, so this is not a hard wall-clock timeout. Lifecycle/platform support and executed evidence belong in the [Step-6 verification report](docs/step-6-verification.md); do not assume physical-phone, Safari, Windows or Docker execution was verified merely because the ordinary app runs there.
+
+### Two different sign-ins
+
+The launcher prints the temporary `https://…trycloudflare.com` address and a **private access-file path**. It does not print the generated shared code or course credentials. Open that file locally and share the URL/code privately with the class:
+
+1. The browser's native classroom gate asks for username **`demo`** and the generated access code. Wrong/missing credentials cannot reach app pages/assets/APIs. Do not embed the code in a URL or post it publicly.
+2. Once inside, ForkCast still offers independent guest mode and optional email/password accounts. The shared classroom gate does not turn everyone into one account or bypass account isolation.
+
+Normal ForkCast Sign out clears that user's app session, not necessarily the browser's cached shared gate credentials. Use a fresh private browser session for missing/wrong gate tests. Stop the tunnel to withdraw the public demo; a restart rotates the link and gate code.
+
+### Separate demo data and safe network boundary
+
+- The demo binds only to `127.0.0.1:8018` by default and uses `~/.local/share/forkcast/demo/forkcast.sqlite3`, separate from the normal port-8014 application/database. **Your existing local journal/database is not copied or published.** Use sample information in the demo.
+- The demo directory is private (0700) and access/runtime files are 0600. Keep them out of Git and shared screenshots. Saved demo data remains on this computer across restarts; it is not a cloud database or automatic backup.
+- Always use the generated HTTPS address on a phone. Phone localhost is the phone, not the presenting computer. No LAN-wide app binding/router port forwarding is needed.
+- The demo factory requires its gate configuration, exact assigned hostname, isolated DB and Secure cookies. Only the loopback tunnel proxy is trusted for forwarded HTTPS headers; there is no wildcard-host or trust-all-proxies shortcut.
+- Existing class-service configuration stays server-side. Demo startup/status/health do not call models automatically. People given the gate code can invoke explicit AI actions, so treat it as access to the class services, not an unrestricted public release.
+
+### Important limitations
+
+- **The computer, app and tunnel must remain running, awake and online.** Keep a Mac plugged in with its lid open. The launcher can inhibit idle sleep where supported, but cannot promise access with the lid closed, no power or no internet.
+- **The URL is temporary and normally changes on restart; there is no uptime guarantee.** Share the current link each presentation. Professor access later requires the presenting computer and tunnel to be running then.
+- A new hostname can mean a new anonymous cookie/session. Sign in again to restore a saved demo account on this same persistent demo DB. Separate teammates' local installations do not share databases/accounts.
+- Cloudflare carries the browser traffic. Browser-to-demo HTTPS **does not change the class AI services' unencrypted HTTP transport**. Do not use private health details, personal photos or real/reused passwords.
+- Campus networks, DNS filtering and browser permissions can affect access. A readiness DNS fallback, if used, retains normal certificate/hostname verification and does not change system/phone DNS or bypass a campus firewall. Test the actual phone and class network before presenting.
+- Cloudflare documents Quick Tunnels as testing/development only, currently with a 200 in-flight request limit and no Server-Sent Events. ForkCast uses polling; this is not a load-tested public app.
+- Email verification/recovery, production operations/security certification, permanent shared hosting and physical-device camera/Safari verification are not implied by this mode. The existing account limitations still apply.
+- **Known intermittent bug/testing risk:** one 500-dish catalog reload test lost its search during startup. The full live rerun passed, and isolated diagnostic repeats did not reproduce it, but no frontend fix was established. Watch for search reset immediately after reload; wait for startup to finish and retry. See the verification report for the failed attempt and passing reruns.
+
+Use [the Step-6 manual checklist](docs/step-6-manual-tests.md) for gate, phone access, account isolation, AI workflows, restart/stop and failure checks. [The Step-6 contract](docs/step-6-contract.md) records the intended safety boundary. Paid hosting remains an optional future choice, not something created by this stage.
+
 ## Check the class services
 
 Run only when you intend to make the small synthetic API requests:
@@ -87,6 +142,8 @@ npx playwright test --config playwright.ai.config.cjs
 Coverage includes all eight views at 320/390/768/1440px, keyboard/mobile navigation, contrast checks, safe text rendering, photo validation, guest persistence/isolation, failed saves/imports/clears, stale revisions, CSRF/origin checks, body limits, and private-file denial. This is not a full accessibility, physical-device or Safari audit.
 
 ## Manual acceptance checklist
+
+**Team master checklist: [all Steps 1–6, performance checks, and bug-report tracking](docs/team-manual-checklist.md).** Use this consolidated, checkable guide for team testing. It includes the large-menu extension and every acceptance/preparation item from the existing manual checklists, updates historical stage limits for the current app, and clearly identifies functionality, destructive/advanced checks, and known remaining risks. Individual source guides remain below for reference.
 
 Start with [the Step-5 account checklist](docs/step-5-manual-tests.md) for registration/sign-in/out, explicit guest transfer, independent browser sessions, stale tabs, expiry/revocation, offline transitions, recovery limits and preserved dining workflows. [The Step-5 contract](docs/step-5-contract.md) defines the identity and privacy boundaries; [the verification report](docs/step-5-verification.md) separates clean-source, real-account/browser, restart and local-handoff evidence.
 
