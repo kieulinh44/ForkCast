@@ -189,9 +189,9 @@ test('initial confirmed preferences publish refreshed context exactly once witho
 for(const flag of [true,false])test(`feature copy is honest when preference learning is ${flag}`,async({page})=>{
  const api=await setup(page,{flag});
  const footer=page.locator('#feedback-form .form-footer p');
+ await expect(page.locator('#view-overview .preview-note')).toHaveCount(0);
  if(flag){
   await expect(footer).toContainText('explicitly');
-  await expect(page.locator('#view-overview .preview-note p')).not.toContainText('learning is not connected');
   await expect(page.locator('#features-health')).toContainText('Explicit preference suggestions');
   await expect(page.locator('#view-feedback .lede')).toContainText('confirm');
   await expect(page.locator('#view-preferences .lede')).not.toContainText('future');

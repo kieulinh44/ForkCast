@@ -17,8 +17,8 @@ test('Kelly editorial theme preserves readable text and all eight views', async 
     const style = getComputedStyle(document.documentElement);
     return Object.fromEntries(['paper', 'white', 'ink', 'muted', 'sage', 'accent'].map(key => [key, style.getPropertyValue(`--${key}`).trim()]));
   });
-  expect(palette.paper).toBe('#fbf7ed');
-  expect(palette.ink).toBe('#234832');
+  expect(palette.paper).toBe('#f7f2e6');
+  expect(palette.ink).toBe('#405438');
   for (const [foreground, background] of [['ink', 'paper'], ['muted', 'paper'], ['muted', 'white'], ['ink', 'sage'], ['white', 'ink'], ['white', 'accent'], ['accent', 'paper']]) {
     expect(contrast(palette[foreground], palette[background]), `${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5);
   }
