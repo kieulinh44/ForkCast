@@ -110,7 +110,7 @@
           try {
             const response = await root.fetch(`/api/auth/${action}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal, headers: { 'Content-Type': 'application/json', 'X-ForkCast-Request': '1', ...headers() }, body: JSON.stringify(body) });
             if (!response.ok) {
-              const messages = { 401: action === 'login' ? 'Sign-in failed. Check your email and password. If your session expired, reload before signing in.' : 'Your session expired. Reload before changing accounts.', 409: action === 'register' ? 'Account could not be created. It may already exist, or guest work changed or is importing. Nothing was transferred; reload to check the workspace.' : 'Workspace identity changed in another tab. Reload before signing in or out.', 422: 'Check your email and password (15–128 characters).', 429: 'Too many attempts. Wait before trying again.' };
+              const messages = { 401: action === 'login' ? 'Sign-in failed. Check your email and password. If your session expired, reload before signing in.' : 'Your session expired. Reload before changing accounts.', 409: action === 'register' ? 'Account could not be created. It may already exist, or guest work changed or is importing. Nothing was transferred; reload to check the workspace.' : 'Workspace identity changed in another tab. Reload before signing in or out.', 422: 'Check your email and password (8–128 characters).', 429: 'Too many attempts. Wait before trying again.' };
               throw new Error(messages[response.status] || 'Account service unavailable. Your dining input is still here.');
             }
             session = validate(await response.json());

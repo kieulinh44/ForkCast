@@ -22,7 +22,7 @@ For data APIs, a present but invalid auth cookie fails closed (401), not silent 
 
 On optional new-account transfer, rotate ownership, atomically preserve profile/craving/links/photos/menu/results/canonical history/evidence/preferences, revoke/delete obsolete anonymous ownership, and preserve canonical dish/review IDs and referential integrity. Reject active/uncertain import transfer rather than moving a running worker behind its back. Preserve terminal job receipts consistently (embedded guest_id must not retain old ownership). No data change on failed registration or canceled choice.
 
-Security: use argon2-cffi Argon2id (OWASP minimum m=19456 KiB,t=2,p=1 or stronger), per-password salts, 15–128-character passwords without trimming/truncation, bounded email/body lengths, parameterized SQL, bounded parallel hashing. Rate limit login/register by source IP and normalized identifier with concurrency-safe persistent counters; don't trust arbitrary forwarded IPs. Keep error messages generic; dummy hash verification for unknown login email. Require HTTPS/Secure outside local loopback development. No model calls or external email on auth.
+Security: use argon2-cffi Argon2id (OWASP minimum m=19456 KiB,t=2,p=1 or stronger), per-password salts, 8–128-character passwords without trimming/truncation, bounded email/body lengths, parameterized SQL, bounded parallel hashing. Rate limit login/register by source IP and normalized identifier with concurrency-safe persistent counters; don't trust arbitrary forwarded IPs. Keep error messages generic; dummy hash verification for unknown login email. Require HTTPS/Secure outside local loopback development. No model calls or external email on auth.
 
 ## Frontend
 

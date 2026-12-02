@@ -173,7 +173,7 @@ def credentials(body):
     email, password = body.get('email'), body.get('password')
     if (type(email) is not str or len(email) > 254 or
             not re.fullmatch(r'[A-Za-z0-9.!#$%&\'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}', email.strip()) or
-            type(password) is not str or not 15 <= len(password) <= 128):
+            type(password) is not str or not 8 <= len(password) <= 128):
         raise HTTPException(422, 'Invalid request')
     try:
         password.encode('utf-8')
