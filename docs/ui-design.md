@@ -89,3 +89,11 @@ The composition prioritizes a concrete task and real saved state. No gradients, 
 - Keep shared locks, original dirty edit versions, photo prerequisites, and visible save/error states. Read-only refreshes do not advance a dirty save base or overwrite unrelated unsaved profile fields. Clear/reset must remove editing fields, retained photos, quotes, and stale async callbacks.
 - Show the class-service unencrypted-HTTP privacy warning before explicit analysis. Only notes are analyzed, not meal photos or hard-profile fields; no automatic model calls on save/load/confirmation.
 - Wrap long notes/terms and keep evidence/edit controls keyboard-usable at 320px. See the step-4 contract and manual tests for acceptance boundaries.
+
+## Recommendation context and service errors
+- Keep the checked-out visual system; this focused readability change does not restore an older theme.
+- Separate restaurant/source/review status from labeled craving, budget and preference/restriction fields. Explicitly show unknown/not-provided values and no-currency-conversion wording; do not compress them into a single prose paragraph.
+- Use safe text nodes and semantic label/value groups that wrap at 320px. Preserve source provenance, partial-coverage notices, navigation, saved revisions and all shared operation locks.
+- Distinguish recommendation timeouts, unavailable/busy service, unusable model output and stale state using static, sanitized explanations. Never echo provider bodies/keys/URLs or invent fallback dishes; retry remains explicit.
+- Photo, manual and website menu sources share the reviewed-menu ranking contract. See `recommendations-troubleshooting.md` for the observed upstream timeout and remaining live-service verification limits.
+- During an explicit pending recommendation request, show an accessible indeterminate progress bar and elapsed time, not a fabricated percentage/ETA. Timer/display cleanup must follow success, failure, clearing and stale-request lifecycle without extra model calls, lost saved results or unlocked conflicting writes. Respect reduced-motion settings.

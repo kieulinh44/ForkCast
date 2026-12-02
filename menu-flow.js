@@ -28,7 +28,7 @@
   const picks = document.createElement('div');
   picks.id = 'menu-recommendations';
   picks.hidden = true;
-  picks.innerHTML = '<div class="panel"><span class="outline-label">FROM YOUR REVIEWED MENU</span><h2>Your next order</h2><p id="recommendation-context"></p><p id="recommendation-source" class="menu-source" hidden></p><p id="recommendation-status" role="status" aria-live="polite"></p><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div><div id="recommendation-results"></div>';
+  picks.innerHTML = '<div class="panel"><span class="outline-label">FROM YOUR REVIEWED MENU</span><h2>Your next order</h2><section id="recommendation-context" aria-label="Saved recommendation context"></section><p id="recommendation-source" class="menu-source" hidden></p><p id="recommendation-status" role="status" aria-live="polite"></p><div id="recommendation-loading" hidden><label for="recommendation-progress">Generating recommendations</label><progress id="recommendation-progress" aria-describedby="recommendation-progress-note recommendation-elapsed"></progress><p id="recommendation-progress-note">Waiting for the AI service. Progress percentage is unavailable.</p><p id="recommendation-elapsed" aria-live="off">Elapsed: 0 seconds</p></div><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div><div id="recommendation-results"></div>';
   $('legacy-picks').after(picks);
   function text(tag, value, className) { const el = document.createElement(tag); el.textContent = value; if (className) el.className = className; return el; }
   function safeSourceUrl(value) {
@@ -171,11 +171,20 @@
       try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: String(currency).toUpperCase() }).format(value); }
       catch { return null; }
     }
-    const { profile, mood, craving } = app.context;
-    const budget = profile.budget ? `Budget ${profile.budget} ${profile.currency || 'USD'} per dish (no currency conversion).` : 'No budget saved.';
+    const { profile, mood, craving, learned_preferences = [] } = app.context;
+    const budget = profile.budget ? `${profile.budget} ${profile.currency || 'USD'} per dish (no currency conversion).` : 'No budget saved.';
     const sourceLabel = envelope.menu?.source === 'photo' ? 'Uploaded menu photo' : envelope.menu?.source === 'manual' ? 'Manually entered menu' : envelope.menu?.source === 'website' ? 'Website menu' : 'No menu';
-    const preferences = [['Favorites', 'favorites'], ['Dislikes', 'dislikes'], ['Dietary needs', 'dietary'], ['Allergies', 'allergies'], ['Spice preference', 'spice']].map(([label, key]) => `${label}: ${profile[key] || 'Not provided'}`).join('; ');
-    $('recommendation-context').textContent = `${envelope.menu?.restaurant_name || 'Restaurant name not provided'} · ${sourceLabel} · ${envelope.menu?.reviewed ? 'Reviewed menu' : 'Review required'}. Saved craving: ${craving || mood || 'None'}. ${budget} ${preferences}.`;
+    const context = $('recommendation-context');
+    const source = text('p', `${sourceLabel} · ${envelope.menu?.reviewed ? 'Reviewed menu' : 'Review required'}`, 'recommendation-context-source');
+    const details = text('dl', '', 'recommendation-context-details');
+    const fields = [['Saved craving', craving || mood || 'None'], ['Budget', budget], ...[['Favorites', 'favorites'], ['Dislikes', 'dislikes'], ['Dietary needs', 'dietary'], ['Allergies', 'allergies'], ['Spice preference', 'spice']].map(([label, key]) => [label, profile[key] || 'Not provided'])];
+    if (learned_preferences.length) fields.push(['Confirmed learned tastes', learned_preferences.map(preference => `${preference.polarity === 'like' ? 'Like' : 'Avoid'}: ${preference.term}`).join('\n')]);
+    for (const [label, value] of fields) {
+      const field = text('div', '', 'recommendation-context-field');
+      field.append(text('dt', label), text('dd', value));
+      details.append(field);
+    }
+    context.replaceChildren(text('h3', envelope.menu?.restaurant_name || 'Restaurant name not provided'), source, details, text('p', 'Saved preferences are not a safety guarantee. Confirm ingredients and allergy requirements with staff.', 'recommendation-context-caution'));
     renderSource($('recommendation-source'), envelope.menu);
     const recs = dirty ? null : envelope.recommendations;
     if (dirty) $('recommendation-status').textContent = 'Unsaved menu changes. Save reviewed menu, then regenerate.';
@@ -263,6 +272,21 @@
         error.status = response.status;
         throw error;
       }
+      if (!response.ok && path === '/api/recommendations' && response.status !== 409) {
+        // Static public copy only: upstream details can contain private provider data.
+        const explanation = {
+          504: 'The AI service did not respond in time',
+          503: 'The AI service is currently unavailable',
+          502: 'The AI service returned an invalid or unusable answer',
+          429: 'Recommendation request is busy. Wait before trying again',
+          422: 'Could not generate recommendations from these saved details'
+        }[response.status];
+        if (explanation) {
+          const error = new Error(`${explanation}. Your previous work is still here; retry when you are ready.`);
+          error.status = response.status;
+          throw error;
+        }
+      }
       if (!response.ok) {
         const error = new Error(response.status === 409 ? 'Data changed in another tab. Reload before saving; your current input is still here.' : response.status === 422 ? 'Could not use these details. Check the photo or menu fields and retry.' : 'The AI or server request failed. Your previous work is still here; retry.');
         error.status = response.status;
@@ -274,11 +298,31 @@
     } catch (error) { if (error.name === 'AbortError') throw new Error('Request timed out. Your previous work is still here; retry.'); if (error instanceof SyntaxError) throw new Error('The server returned an invalid response. Your previous work is still here; retry.'); throw error; }
     finally { clearTimeout(timer); jobRequests.delete(controller); }
   }
+  let recommendationProgress = null;
+  function stopRecommendationProgress(version) {
+    if (!recommendationProgress || recommendationProgress.version !== version) return;
+    clearInterval(recommendationProgress.timer);
+    recommendationProgress = null;
+    $('recommendation-loading').hidden = true;
+    $('recommendation-elapsed').textContent = 'Elapsed: 0 seconds';
+  }
+  function startRecommendationProgress(version) {
+    const started = performance.now();
+    $('recommendation-status').textContent = 'Generating recommendations… Your saved menu and previous results remain here.';
+    $('recommendation-loading').hidden = false;
+    $('recommendation-elapsed').textContent = 'Elapsed: 0 seconds';
+    const timer = setInterval(() => {
+      const seconds = Math.floor((performance.now() - started) / 1000);
+      $('recommendation-elapsed').textContent = `Elapsed: ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
+    }, 1000);
+    recommendationProgress = { version, timer };
+  }
   async function operate(path, method, body, status) {
     if (app.busy) return;
     const version = ++epoch;
-    try { await app.withServerOperation(async () => { message(status); const result = await request(path,method,body); if (version === epoch) { accept(result); message('Menu workspace saved.'); } }); }
-    catch (error) { message(error.message); $('recommendation-status').textContent = error.message; }
+    try { await app.withServerOperation(async () => { message(status); if (path === '/api/recommendations' && method === 'POST') startRecommendationProgress(version); const result = await request(path,method,body); if (version === epoch) { accept(result); message('Menu workspace saved.'); } }); }
+    catch (error) { if (version === epoch) { message(error.message); $('recommendation-status').textContent = error.message; } }
+    finally { stopRecommendationProgress(version); }
     update();
   }
   async function preparePhoto(file) {
@@ -549,7 +593,7 @@
   $('generate-recommendations').addEventListener('click', () => { if (!dirty && envelope.menu?.reviewed) void operate('/api/recommendations','POST',{},'Generating recommendations…'); });
   $('retry-menu').addEventListener('click', () => { if (!app.busy) void refresh(); });
   window.addEventListener('forkcast:lock', update);
-  window.addEventListener('forkcast:cleared', () => { epoch++; wakePoll?.(); for (const controller of jobRequests) controller.abort(); jobRequests.clear(); currentJob = null; followingJob = false; cancellingJob = false; reconnectingJob = false; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; $('pdf-file').value = ''; editor(null); renderResults(); $('menu-import-status').textContent = ''; message('Menu and recommendations cleared.'); void refresh(); });
+  window.addEventListener('forkcast:cleared', () => { stopRecommendationProgress(recommendationProgress?.version); epoch++; wakePoll?.(); for (const controller of jobRequests) controller.abort(); jobRequests.clear(); currentJob = null; followingJob = false; cancellingJob = false; reconnectingJob = false; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; $('pdf-file').value = ''; editor(null); renderResults(); $('menu-import-status').textContent = ''; message('Menu and recommendations cleared.'); void refresh(); });
   async function refresh() {
     if (app.mode !== 'server') return;
     const version = epoch;
@@ -565,7 +609,7 @@
   }
   window.addEventListener('forkcast:saved', () => {
     const key = JSON.stringify(app.context);
-    if (contextKey && key !== contextKey) { epoch++; envelope.recommendations = null; renderResults(); $('recommendation-status').textContent = 'Saved preferences or craving changed. Regenerate recommendations.'; }
+    if (contextKey && key !== contextKey) { stopRecommendationProgress(recommendationProgress?.version); epoch++; envelope.recommendations = null; renderResults(); $('recommendation-status').textContent = 'Saved preferences or craving changed. Regenerate recommendations.'; }
     contextKey = key;
     void refresh();
   });

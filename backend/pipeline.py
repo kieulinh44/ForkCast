@@ -87,7 +87,7 @@ def recommend(settings, cookie, version, transport=None):
                 system += (' learned requires a literal match between a confirmed like term and the selected menu name or description. '
                            'Only confirmed tastes and their supporting feedback may personalize ranking; suggestions and raw reviews are not approval. '
                            'Learned tastes are soft preferences, never overrides of explicit restrictions or allergy safety guarantees.')
-            selections = complete_json(settings.text,[{'role':'system','content':system},{'role':'user','content':json.dumps({'context':context,'allowed_items':shortlisted},ensure_ascii=False)}],transport=transport)
+            selections = complete_json(settings.recommendation,[{'role':'system','content':system},{'role':'user','content':json.dumps({'context':context,'allowed_items':shortlisted},ensure_ascii=False)}],transport=transport)
         recs = build_recommendations(menu,state,selections,excluded,
                                      shortlist_ids={item['id'] for item in shortlisted})
         if len(menu['items']) > SHORTLIST_LIMIT:

@@ -34,7 +34,7 @@ def create_app(settings=None):
     def health():
         with connection(settings) as db:
             db.execute('SELECT id FROM guests LIMIT 1').fetchall()
-        return {'ok': True, 'database': {'ok': True, 'schema_version': 5}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': True, 'accounts': True}}
+        return {'ok': True, 'database': {'ok': True, 'schema_version': 5}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': True, 'accounts': True}, 'recommendation_service': settings.recommendation_service}
 
     @app.get('/api/state')
     def read_state(request: Request):
