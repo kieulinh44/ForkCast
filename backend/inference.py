@@ -68,7 +68,7 @@ def complete_json(service, messages, *, vision=False, extraction=False, transpor
     try:
         with httpx.Client(timeout=httpx.Timeout(remaining, connect=min(10, remaining), write=min(10, remaining), pool=min(10, remaining)), headers={'Authorization':f'Bearer {service.api_key}'}, transport=transport, trust_env=False, follow_redirects=False) as client:
             payload = {'model':service.model, 'messages':messages, 'temperature':0, 'stream':False, 'max_tokens':16384 if extraction else 4096 if vision else 2048}
-            if extraction:
+            if extraction or not vision:
                 payload['reasoning_effort'] = 'none'
             with client.stream('POST', service.base_url.rstrip('/') + '/chat/completions', json=payload) as response:
                 check_completion_deadline()

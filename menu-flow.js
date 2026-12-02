@@ -94,6 +94,11 @@
     renderCatalog();
     $('review-status').textContent = menu.reviewed ? 'Reviewed menu saved · ' + menu.source : 'Not reviewed · Check extraction and save reviewed menu.';
     for (const warning of menu.warnings || []) $('review-status').append(text('span', ' ' + warning));
+    if (menu && !menu.currency && menu.items.some(item => item.price !== null)) {
+      const hint = text('span', ' Prices found, but the menu currency is unknown. Choose USD or another code above so card prices display as currency and budget checks can run.');
+      hint.className = 'muted';
+      $('review-status').append(hint);
+    }
   }
   function filteredItems() {
     const search = $('catalog-search').value.trim().toLowerCase();
@@ -160,6 +165,11 @@
   function renderResults() {
     const target = $('recommendation-results');
     target.replaceChildren();
+    function money(value, currency) {
+      if (!Number.isFinite(value) || currency == null) return null;
+      try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: String(currency).toUpperCase() }).format(value); }
+      catch { return null; }
+    }
     const { profile, mood, craving } = app.context;
     const budget = profile.budget ? `Budget ${profile.budget} ${profile.currency || 'USD'} per dish (no currency conversion).` : 'No budget saved.';
     const sourceLabel = envelope.menu?.source === 'photo' ? 'Uploaded menu photo' : envelope.menu?.source === 'manual' ? 'Manually entered menu' : envelope.menu?.source === 'website' ? 'Website menu' : 'No menu';
@@ -180,7 +190,8 @@
     }
     recs.items.slice(0,3).forEach(item => {
       const card = text('article', '', 'panel recommendation-card');
-      const price = item.price === null ? 'Price unknown' : `${item.price} ${item.currency || '(currency unknown)'}`;
+      const formatted = money(item.price, item.currency);
+      const price = item.price === null ? 'Price unknown' : (formatted || `${item.price} ${item.currency || '(currency unknown)'}`);
       card.append(text('span','MENU DISH','outline-label'), text('h2',item.name), text('p',item.description), text('p',price,'dish-price'), text('p', item.budget_status === 'within_budget' ? 'Within saved budget' : item.budget_status === 'not_set' ? 'No budget set' : 'Budget cannot be verified', 'row-tag'), text('p',item.reason), text('blockquote',item.evidence));
       const priceNote = envelope.menu.items.find(dish => dish.id === item.item_id).price_note;
       if (priceNote) card.append(text('p', `Listed price note: ${priceNote}`, 'muted'));
