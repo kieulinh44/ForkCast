@@ -117,7 +117,15 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 12px; }
 .mood-options input:checked + span::before { content: '✓'; }
 .mood-options input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 4px; }
 .outline-label { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .9px; padding: 4px 9px; border: 1px solid var(--ink); border-radius: 3px; color: var(--ink); margin-bottom: 16px; }
-.upload-zone { padding: 26px; text-align: center; border: 2px dashed var(--field-border); border-radius: 8px; background: var(--paper); cursor: pointer; }
+.legacy-action { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.menu-input-options { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 22px; }
+.menu-input-option { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.menu-input-option > strong { font-size: 18px; }
+.menu-input-detail { min-height: 38px; color: var(--muted); font-size: 12px; }
+.menu-input-option .upload-zone { padding: 18px 12px; background: var(--white); }
+.menu-input-option .primary, .menu-input-option .secondary { width: 100%; }
+.menu-input-option .menu-link-actions { margin-top: auto; }
+.menu-input-option .saved-menu { margin-top: 8px; }
 .upload-zone:hover { background: var(--hover); }
 .upload-zone:focus-within { outline: 3px solid var(--accent); outline-offset: 4px; }
 .upload-zone strong, .upload-zone > span { display: block; }
@@ -125,6 +133,10 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 12px; }
 .upload-symbol { font-size: 27px; }
 .upload-zone input { background: var(--white); text-align: left; max-width: 480px; margin: 18px auto 0; }
 #menu-preview { display: block; max-width: 100%; max-height: 450px; object-fit: contain; margin: 18px 0; border-radius: 8px; }
+.menu-progress { margin: 18px 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
+.menu-progress-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 13px; }
+.menu-progress-heading span { color: var(--muted); }
+.menu-progress progress { display: block; width: 100%; height: 12px; accent-color: var(--accent); }
 #menu-message, #menu-link-message, #meal-photo-message { font-size: 13px; overflow-wrap: anywhere; margin: 12px 0; }
 #menu-message:empty, #menu-link-message:empty, #meal-photo-message:empty { display: none; }
 #menu-url[aria-invalid=true] { border: 2px solid var(--accent); }
@@ -189,6 +201,7 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 12px; }
   .journey-row { grid-template-columns: 26px minmax(0, 1fr) 14px; gap: 13px; padding: 19px 2px; } .journey-row > span:nth-child(2) { grid-column: 2; grid-row: 1; } .journey-row > span:last-child { grid-column: 3; grid-row: 1 / 3; } .step { font-size: 16px; grid-column: 1; grid-row: 1 / 3; } .row-tag { grid-column: 2; grid-row: 2; justify-self: start; margin-top: -5px; } .journey-row strong { font-size: 16px; } .journey-row small { font-size: 12px; }
   .home-bottom { grid-template-columns: 1fr; gap: 20px; padding-top: 28px; } .home-bottom h2 { font-size: 28px; } .preview-note { padding: 23px; }
   .panel { padding: 23px 18px; margin-bottom: 18px; } .form-grid { grid-template-columns: 1fr; gap: 19px; } .form-footer { flex-direction: column; align-items: stretch; gap: 16px; } .form-footer .primary { align-self: flex-start; }
+  .menu-input-options { grid-template-columns: 1fr; gap: 12px; } .menu-input-option { padding: 16px; } .menu-input-detail { min-height: 0; }
   .upload-zone { padding: 18px 12px; } .upload-zone input { font-size: 11px; padding: 8px; } .upload-zone strong { font-size: 15px; }
   .mood-options { gap: 10px; } .mood-options span { padding: 11px 15px; }
   .menu-link-actions, .meal-photo-actions { gap: 12px; } .menu-link-actions > *, .meal-photo-actions > * { max-width: 100%; }
