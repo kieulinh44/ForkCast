@@ -188,11 +188,11 @@
 </nav>
 <p class="eyebrow">STEP 2 / RESTAURANT MENU</p>
 <h1 id="menu-title">Add the restaurant’s menu.</h1>
-<p class="lede">Add a menu photo or public restaurant link, review the extracted dishes, and save. You can also enter dishes manually. AI reading requires the Python backend.</p>
+<p class="lede">Add a menu photo or restaurant link. You can also enter dishes yourself.</p>
 <div class="panel menu-input-panel">
 <span class="outline-label">CHOOSE ONE WAY TO ADD IT</span>
 <h2>Upload a restaurant menu</h2>
-<p class="muted">Choose a menu photo or public restaurant link. We only read the menu after you choose an explicit action.</p>
+<p class="muted">Choose a photo or paste a menu link, then click Upload menu.</p>
 <input id="pdf-file" type="file" accept="application/pdf" hidden>
 <button id="read-pdf" class="primary legacy-action" type="button" hidden disabled>Read uploaded PDF</button>
 <div class="menu-input-options">
@@ -213,7 +213,7 @@
 <form id="menu-link-form" novalidate>
 <label for="menu-url">Restaurant menu link</label>
 <input id="menu-url" name="menuUrl" type="url" maxlength="2048" placeholder="https://restaurant.example/menu" aria-describedby="menu-link-help menu-link-message">
-<p id="menu-link-help" class="muted">Read menu from link imports it only when clicked. Save menu link keeps a bookmark separately.</p>
+<p id="menu-link-help" class="muted">Upload menu reads the dishes. Save menu link keeps a bookmark for later.</p>
 <div class="menu-link-actions">
 <button id="import-menu" class="primary" type="button" disabled>Upload menu</button>
 <button class="secondary" type="submit">Save menu link</button>
@@ -236,14 +236,17 @@
 <p id="menu-message" role="status"></p>
 <div class="stage-actions"><button id="manual-menu" class="secondary" type="button" disabled>Enter menu manually</button></div>
 <p class="safety">Explicit AI actions send sample photos and saved preferences to class services over unencrypted HTTP. Do not use private photos or real private allergy data. Selecting a photo alone does not upload it.</p>
-<div id="menu-progress" class="menu-progress" hidden role="status" aria-live="polite"><div class="menu-progress-heading"><strong id="menu-progress-label">Extracting menu…</strong><span id="menu-progress-percent"></span></div><progress id="menu-progress-bar" max="100"></progress></div>
+<div id="menu-progress" class="menu-progress workflow-progress" hidden role="status" aria-live="polite"><div class="workflow-progress-heading"><label id="menu-progress-label" for="menu-progress-bar">Adding your menu</label><span id="menu-progress-percent"></span></div><progress id="menu-progress-bar" max="3" value="0" aria-describedby="menu-progress-note"></progress><p id="menu-progress-note"></p><p class="progress-basis">Progress follows completed steps or menu parts read.</p></div>
 <p id="workflow-message" role="status" aria-live="polite"></p><button id="retry-menu" class="secondary" type="button" hidden>Retry loading menu</button>
+<div id="menu-job-details"></div>
 </div>
 <form id="menu-editor" class="panel" hidden>
 <span class="outline-label">CHECK EVERY DISH</span><h2>Review the menu</h2>
-<p>Correct the visible text before saving. Leave unknown prices blank; never guess ingredients or currency. Free-text restrictions cannot establish safety. Confirm ingredients and cross-contact with restaurant staff.</p>
+<p id="menu-review-help">Check dish names and prices. Fix any mistakes, then save. Leave prices blank if you’re unsure.</p>
+<p id="menu-review-safety" class="muted">For allergies, confirm ingredients and cross-contact with restaurant staff.</p>
 <p id="review-status" role="status"></p>
-<p id="menu-source" class="menu-source" hidden></p>
+<div id="menu-notes"></div>
+<div id="menu-source" class="menu-source" hidden></div>
 <div class="form-grid"><label>Restaurant name<input id="restaurant-name" maxlength="160"></label><label>Menu currency<select id="menu-currency"><option value="">Unknown currency</option><option>USD</option><option>CAD</option><option>EUR</option><option>GBP</option><option>AUD</option><option>JPY</option><option>INR</option><option>CNY</option><option>MXN</option></select></label></div>
 <div class="catalog-filters"><label>Search all dishes<input id="catalog-search" type="search" placeholder="Name, description, or category"></label><label>Category<select id="catalog-category"><option value="">All categories</option></select></label><label class="catalog-check"><input id="catalog-unknown" type="checkbox">Unknown prices only</label></div>
 <div id="menu-dishes"></div>
@@ -252,8 +255,8 @@
 <div class="review-save-bar"><p id="catalog-dirty" role="status"></p><button id="save-reviewed" class="primary" type="submit">Save reviewed menu</button></div>
 </form>
 <div class="notice">
-<strong>Read only when you choose.</strong>
-<p id="menu-import-help">HTML, text, PDF, or image menus. A homepage may link to its menu. Unreadable? Use a photo or manual entry.</p>
+<strong>Next: check your menu</strong>
+<p id="menu-import-help">Add a photo or link, check the dishes, then save your menu.</p>
 </div>
 <button class="text-button" data-view="mood">Back: change your craving <span aria-hidden="true">→</span>
 </button>
@@ -261,7 +264,7 @@
 <div class="stage-actions">
 <button class="primary" id="continue-menu" data-view="picks">Continue to dish recommendations <span aria-hidden="true">→</span>
 </button>
-<p class="muted">Save a reviewed menu first. Continue opens the next step; Generate is a separate action.</p>
+<p class="muted">Save your menu to continue. Choose your recommendations in the next step.</p>
 </div>
 </section>
 <section id="view-mood" class="view" hidden aria-labelledby="mood-title">

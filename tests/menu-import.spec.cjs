@@ -103,7 +103,7 @@ for(const [name,menu] of [['missing menu',null],['already reviewed',{...website(
 });
 
 test('source anchor has a concise label rather than a wall of URL text',async({page})=>{
- await setup(page,website());await expect(page.locator('#menu-source a')).toHaveText('Open source menu');await expect(page.locator('#menu-source a')).toHaveAttribute('title',website().source_url);
+ await setup(page,website());await expect(page.locator('#menu-source a')).toHaveText('View original menu');await expect(page.locator('#menu-source a')).toHaveAttribute('title',website().source_url);
 });
 
 test('source URL rejects C1 control characters before rendering a link',async({page})=>{
@@ -175,7 +175,7 @@ test('partial website menu notice stays visible through save reload and recommen
 
 test('main journey and menu introduction describe explicit public link reading honestly',async({page})=>{
  await setup(page);
- await expect(page.locator('#view-menu > .lede')).toContainText('public restaurant link');
+ await expect(page.locator('#view-menu > .lede')).toContainText('restaurant link');
  await expect(page.locator('#view-menu > .lede')).not.toContainText('save-only');
  await page.goto('/#overview');
  await expect(page.locator('#view-overview')).not.toContainText('Website links save only');

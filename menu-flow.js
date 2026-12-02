@@ -33,59 +33,63 @@
   const picks = document.createElement('div');
   picks.id = 'menu-recommendations';
   picks.hidden = true;
-  picks.innerHTML = '<div class="panel"><span class="outline-label">FROM YOUR REVIEWED MENU</span><h2>Your next order</h2><section id="recommendation-context" aria-label="Saved recommendation context"></section><p id="recommendation-source" class="menu-source" hidden></p><p id="recommendation-status" role="status" aria-live="polite"></p><div id="recommendation-loading" hidden><label for="recommendation-progress">Generating recommendations</label><progress id="recommendation-progress" aria-describedby="recommendation-progress-note recommendation-elapsed"></progress><p id="recommendation-progress-note">Waiting for the AI service. Progress percentage is unavailable.</p><p id="recommendation-elapsed" aria-live="off">Elapsed: 0 seconds</p></div><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div><div id="recommendation-results"></div>';
+  picks.innerHTML = '<div class="panel"><span class="outline-label">FROM YOUR REVIEWED MENU</span><h2>Your next order</h2><section id="recommendation-context" aria-label="Saved recommendation context"></section><div id="recommendation-source" class="menu-source" hidden></div><p id="recommendation-status" role="status" aria-live="polite"></p><div id="recommendation-loading" class="workflow-progress" hidden><div class="workflow-progress-heading"><label id="recommendation-progress-label" for="recommendation-progress">Generating recommendations</label><span id="recommendation-progress-count"></span></div><progress id="recommendation-progress" max="3" value="0" aria-describedby="recommendation-progress-note recommendation-elapsed"></progress><p id="recommendation-progress-note">Checking your saved menu.</p><p class="progress-basis">Progress follows completed steps, not AI thinking time.</p><p id="recommendation-elapsed" aria-live="off">Elapsed: 0 seconds</p></div><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div><div id="recommendation-results"></div>';
   $('legacy-picks').after(picks);
   function text(tag, value, className) { const el = document.createElement(tag); el.textContent = value; if (className) el.className = className; return el; }
   function safeSourceUrl(value) {
     if (typeof value !== 'string' || !value || value.length > 2048 || /[\u0000-\u0020\u007f-\u009f]/.test(value)) return false;
     try { const url = new URL(value); return ['http:','https:'].includes(url.protocol) && !url.username && !url.password; } catch { return false; }
   }
+  function menuDetails(title, lines) {
+    const details = text('details', '', 'menu-details');
+    details.append(text('summary', title));
+    const list = text('ul', '');
+    for (const line of lines) list.append(text('li', line));
+    details.append(list);
+    return details;
+  }
   function renderSource(target, menu) {
     target.replaceChildren();
     target.hidden = menu?.source !== 'website';
     if (target.hidden) return;
-    target.append(document.createTextNode(`Website menu · ${menu.source_type.toUpperCase()}${menu.source_discovered ? ' · Found from restaurant link' : ''}: `));
-    const anchor = text('a', 'Open source menu');
-    anchor.href = menu.source_url; anchor.title = menu.source_url; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
-    target.append(anchor);
     const receipt = menu.import_summary;
+    const partial = receipt?.status === 'partial' || receipt?.limits_reached || receipt?.failed_batches > 0
+      || (receipt?.total_batches > receipt?.completed_batches)
+      || (receipt?.total_pages > receipt?.processed_pages)
+      || menu.extracted_item_count > menu.items.length
+      || menu.warnings.some(warning => /partial import|partial menu|truncat/i.test(warning));
+    const line = text('p', `${menu.items.length} ${menu.items.length === 1 ? 'dish' : 'dishes'} in your menu. `, 'menu-source-summary');
+    const anchor = text('a', 'View original menu');
+    anchor.href = menu.source_url; anchor.title = menu.source_url; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
+    line.append(anchor); target.append(line);
+    if (partial) target.append(text('p', 'Some dishes may be missing. Compare with the original menu.', 'menu-coverage-note'));
+    const facts = [`${menu.source_type.toUpperCase()}${menu.source_discovered ? ' · Found from restaurant link' : ''}`];
     if (receipt) {
-      target.append(text('span', ` · ${receipt.status === 'partial' ? 'Partial import' : 'Import finished · All planned batches processed'} · ${menu.items.length} dishes · ${receipt.completed_batches}/${receipt.total_batches} batches completed · ${receipt.failed_batches} failed batches · ${receipt.processed_pages}/${receipt.total_pages} pages processed${receipt.limits_reached ? ' · Import limit reached' : ''}`));
-      target.append(text('span', ' · Processed source coverage is not a guarantee of the restaurant’s entire menu. Compare with the source and ask staff about missing dishes.'));
+      facts.push(receipt.status === 'partial' ? 'Partial import' : 'Import finished');
+      if (receipt.total_batches > 0) facts.push(`${receipt.completed_batches}/${receipt.total_batches} batches completed · ${receipt.failed_batches} failed batches`);
+      if (receipt.total_pages > 0) facts.push(`${receipt.processed_pages}/${receipt.total_pages} pages processed`);
+      if (receipt.limits_reached) facts.push('Import limit reached');
     }
-    else if (menu.extracted_item_count > menu.items.length) target.append(text('span', ` · Partial menu: ${menu.items.length} of ${menu.extracted_item_count} extracted dishes retained.`));
+    if (menu.extracted_item_count > menu.items.length) facts.push(`${menu.items.length} of ${menu.extracted_item_count} extracted dishes retained`);
+    facts.push(...menu.warnings, 'An import may not include every dish. Check the original menu for missing sections.');
+    target.append(menuDetails('Import details', facts));
   }
   function message(value) { $('workflow-message').textContent = value; }
   function updateProgress() {
     const box = $('menu-progress');
-    if (!box) return;
-    const active = app.busy || followingJob;
-    box.hidden = !active;
-    if (!active) return;
-    const bar = $('menu-progress-bar');
-    const label = $('menu-progress-label');
-    const percent = $('menu-progress-percent');
-    if (followingJob && currentJob) {
-      const total = currentJob.total_batches || currentJob.total_pages;
-      const done = currentJob.total_batches ? currentJob.completed_batches : currentJob.processed_pages;
-      if (total > 0) {
-        const value = Math.min(100, Math.round(done / total * 100));
-        bar.value = value;
-        percent.textContent = `${value}%`;
-        label.textContent = `Reading menu · ${done}/${total} ${currentJob.total_batches ? 'batches' : 'pages'}`;
-      } else {
-        const phaseValue = {fetching: 5, parsing: 15, extracting: 20}[currentJob?.phase] ?? 0;
-        const value = extractionPercent ?? phaseValue;
-        bar.value = value;
-        percent.textContent = `${value}%`;
-        label.textContent = currentJob?.phase ? `Reading menu · ${currentJob.phase}` : 'Reading menu…';
-      }
-    } else {
-      const value = extractionPercent ?? 0;
-      bar.value = value;
-      percent.textContent = `${value}%`;
-      label.textContent = extractionPercent === null ? 'Extracting menu…' : 'Extracting menu with AI…';
+    if (!menuProgress || menuProgress.version !== epoch) { box.hidden = true; return; }
+    const job = menuProgress.kind === 'link' && (followingJob || menuProgress.finished) ? currentJob : null;
+    const total = job?.total_batches || job?.total_pages;
+    if (total > 0) {
+      const done = job.total_batches ? job.completed_batches : job.processed_pages;
+      const partial = menuProgress.finished && (job.status === 'partial' || job.failed_batches > 0 || envelope.menu?.import_summary?.status === 'partial');
+      paintProgress('menu', done, total, partial ? 'Partial menu added' : menuProgress.finished ? 'Menu added' : 'Reading your menu',
+        menuProgress.finished ? 'Check the dishes, then save your menu.' : `Reading menu parts: ${done} of ${total}.`,
+        partial ? 'partial' : menuProgress.finished ? 'complete' : 'running', 'parts');
+      return;
     }
+    const done = followingJob && ['parsing', 'extracting', 'publishing'].includes(job?.phase) ? 1 : menuProgress.done;
+    paintProgress('menu', done, 3, menuProgress.finished ? 'Menu added' : 'Adding your menu', menuProgress.note, menuProgress.finished ? 'complete' : 'running');
   }
   function update() {
     const available = app.mode === 'server' && app.ready && loaded;
@@ -119,6 +123,8 @@
   }
   function editor(menu) {
     $('menu-editor').hidden = !menu;
+    $('menu-notes').replaceChildren();
+    $('review-status').textContent = '';
     renderSource($('menu-source'), menu);
     catalog = new Map((menu?.items || []).map(item => { const copy = itemCopy(item); return [copy.id,copy]; }));
     baseline = new Map([...catalog].map(([id,item]) => [id,{...item}]));
@@ -131,12 +137,13 @@
     if (menu.currency && !Array.from($('menu-currency').options).some(o => o.value === menu.currency)) $('menu-currency').add(new Option(menu.currency, menu.currency));
     $('menu-currency').value = menu.currency || '';
     renderCatalog();
-    $('review-status').textContent = menu.reviewed ? 'Reviewed menu saved · ' + menu.source : 'Not reviewed · Check extraction and save reviewed menu.';
-    for (const warning of menu.warnings || []) $('review-status').append(text('span', ' ' + warning));
+    $('review-status').textContent = menu.reviewed ? 'Reviewed menu saved' : 'Check the dishes, then save your menu.';
+    if (menu.source !== 'website' && menu.warnings?.length) {
+      if (menu.extracted_item_count > menu.items.length) $('menu-notes').append(text('p', 'Some dishes may be missing. Compare with the original menu.', 'menu-coverage-note'));
+      $('menu-notes').append(menuDetails('Menu notes', menu.warnings));
+    }
     if (menu && !menu.currency && menu.items.some(item => item.price !== null)) {
-      const hint = text('span', ' Prices found, but the menu currency is unknown. Choose USD or another code above so card prices display as currency and budget checks can run.');
-      hint.className = 'muted';
-      $('review-status').append(hint);
+      $('menu-notes').append(text('p', 'Currency unknown. Choose it only if it’s shown on the menu.', 'muted'));
     }
   }
   function filteredItems() {
@@ -190,6 +197,8 @@
     if(focusId) [...document.querySelectorAll('[data-edit-item]')].find(button => button.dataset.editItem === focusId)?.focus();
   }
   function changed() {
+    stopRecommendationProgress(recommendationProgress?.version);
+    if (menuProgress?.finished) finishMenuProgress(menuProgress.version);
     dirty = true;
     $('review-status').textContent = 'Unsaved changes · Save reviewed menu before continuing.';
     $('recommendation-results').replaceChildren();
@@ -331,18 +340,38 @@
     } catch (error) { if (error.name === 'AbortError') throw new Error('Request timed out. Your previous work is still here; retry.'); if (error instanceof SyntaxError) throw new Error('The server returned an invalid response. Your previous work is still here; retry.'); throw error; }
     finally { clearTimeout(timer); jobRequests.delete(controller); }
   }
+  function paintProgress(kind, completed, total, label, note, state = 'running', unit = 'steps') {
+    const menu = kind === 'menu';
+    const box = $(menu ? 'menu-progress' : 'recommendation-loading');
+    const bar = $(menu ? 'menu-progress-bar' : 'recommendation-progress');
+    const counter = $(menu ? 'menu-progress-percent' : 'recommendation-progress-count');
+    const done = Math.max(0, Math.min(completed, total));
+    box.hidden = false; box.dataset.state = state;
+    bar.max = total; bar.value = done;
+    bar.setAttribute('aria-valuetext', `${done} of ${total} ${unit === 'parts' ? 'menu parts read' : 'steps completed'}`);
+    $(menu ? 'menu-progress-label' : 'recommendation-progress-label').textContent = label;
+    $(menu ? 'menu-progress-note' : 'recommendation-progress-note').textContent = note;
+    counter.textContent = unit === 'parts' ? `${Math.round(done / total * 100)}% of parts read` : state === 'complete' ? 'Complete' : `Step ${Math.min(done + 1, total)} of ${total}`;
+  }
   let recommendationProgress = null;
-  function stopRecommendationProgress(version) {
+  function stopRecommendationProgress(version, complete = false) {
     if (!recommendationProgress || recommendationProgress.version !== version) return;
     clearInterval(recommendationProgress.timer);
+    if (complete) {
+      recommendationProgress.timer = null;
+      paintProgress('recommendation', 3, 3, 'Generating recommendations', 'Your recommendations are ready.', 'complete');
+      return;
+    }
     recommendationProgress = null;
     $('recommendation-loading').hidden = true;
+    $('recommendation-progress').value = 0;
     $('recommendation-elapsed').textContent = 'Elapsed: 0 seconds';
   }
   function startRecommendationProgress(version) {
+    stopRecommendationProgress(recommendationProgress?.version);
     const started = performance.now();
     $('recommendation-status').textContent = 'Generating recommendations… Your saved menu and previous results remain here.';
-    $('recommendation-loading').hidden = false;
+    paintProgress('recommendation', 1, 3, 'Generating recommendations', 'Finding dishes that fit your preferences.');
     $('recommendation-elapsed').textContent = 'Elapsed: 0 seconds';
     const timer = setInterval(() => {
       const seconds = Math.floor((performance.now() - started) / 1000);
@@ -352,10 +381,23 @@
   }
   async function operate(path, method, body, status) {
     if (app.busy) return;
+    const ranking = path === '/api/recommendations' && method === 'POST';
+    if (!ranking) stopRecommendationProgress(recommendationProgress?.version);
     const version = ++epoch;
-    try { await app.withServerOperation(async () => { message(status); if (path === '/api/recommendations' && method === 'POST') startRecommendationProgress(version); const result = await request(path,method,body); if (version === epoch) { accept(result); message('Menu workspace saved.'); } }); }
-    catch (error) { if (version === epoch) { message(error.message); $('recommendation-status').textContent = error.message; } }
-    finally { stopRecommendationProgress(version); }
+    let completed = false;
+    try {
+      await app.withServerOperation(async () => {
+        message(status);
+        if (ranking) startRecommendationProgress(version);
+        const result = await request(path, method, body);
+        if (version !== epoch) return;
+        if (ranking) paintProgress('recommendation', 2, 3, 'Generating recommendations', 'Preparing your results.');
+        accept(result);
+        completed = true;
+        message('Menu workspace saved.');
+      });
+    } catch (error) { if (version === epoch) { message(error.message); $('recommendation-status').textContent = error.message; } }
+    finally { stopRecommendationProgress(version, completed && version === epoch); }
     update();
   }
   async function preparePhoto(file) {
@@ -381,7 +423,29 @@
   function importMessage(value) { message(value); $('menu-import-status').textContent = value; }
   let currentJob = null;
   let followingJob = false;
-  let extractionPercent = null;
+  let menuProgress = null;
+  function startMenuProgress(version, note, kind = 'photo') {
+    stopRecommendationProgress(recommendationProgress?.version);
+    $('menu-job-details').replaceChildren();
+    menuProgress = {version, kind, done: 0, finished: false, note};
+    updateProgress();
+  }
+  function advanceMenuProgress(version, done, note) {
+    if (menuProgress?.version !== version || version !== epoch) return;
+    Object.assign(menuProgress, {done, note});
+    updateProgress();
+  }
+  function finishMenuProgress(version, success = false) {
+    if (!menuProgress || menuProgress.version !== version) return;
+    if (success && version === epoch) {
+      Object.assign(menuProgress, {done: 3, finished: true, note: 'Check the dishes, then save your menu.'});
+      updateProgress();
+    } else {
+      menuProgress = null;
+      $('menu-progress').hidden = true;
+      $('menu-progress-bar').value = 0;
+    }
+  }
   let cancellingJob = false;
   let reconnectingJob = false;
   let wakePoll = null;
@@ -425,7 +489,24 @@
     return typeof error === 'string' ? error : `${error.batch_id}${error.page ? ' · page ' + error.page : ''}: ${error.detail}`;
   }
   function jobMessage(job) {
-    importMessage(`Menu reading ${job.status} · ${job.phase || 'waiting'} · ${job.completed_batches}/${job.total_batches} batches completed · ${job.failed_batches} failed batches · ${job.processed_pages}/${job.total_pages} pages processed · ${job.item_count} dishes${job.errors?.length ? ' · ' + job.errors.map(jobErrorText).join('; ') : ''}`);
+    const labels = {
+      queued: 'Opening your menu…', running: 'Reading your menu…', cancelling: 'Stopping menu reading…',
+      complete: 'Menu read from link.',
+      partial: job.committed ? 'Menu read from link. Some dishes may be missing.' : 'Some parts could not be read. Your saved menu is unchanged.',
+      failed: 'This menu could not be read. Your saved menu is unchanged. Try a photo or enter dishes yourself.',
+      cancelled: 'Menu reading cancelled. Your saved menu is unchanged.',
+      interrupted: 'Menu reading was interrupted. Retry when you’re ready.'
+    };
+    importMessage(labels[job.status]);
+    const target = $('menu-job-details');
+    const open = target.querySelector('details')?.open || false;
+    const facts = [];
+    if (job.total_batches > 0) facts.push(`${job.completed_batches}/${job.total_batches} batches completed · ${job.failed_batches} failed batches`);
+    if (job.total_pages > 0) facts.push(`${job.processed_pages}/${job.total_pages} pages processed`);
+    facts.push(...job.errors.map(jobErrorText));
+    target.replaceChildren();
+    if (facts.length) { const details = menuDetails('Import details', facts); details.open = open; target.append(details); }
+    updateProgress();
   }
   function validJob(job) {
     return job && typeof job.id === 'string' && /^[A-Za-z0-9_-]+$/.test(job.id) && ['queued','running','cancelling',...terminalJobs].includes(job.status)
@@ -435,6 +516,7 @@
   }
   async function followJob(job,version,replaceDirty = false) {
     if (!validJob(job)) throw new Error('The server returned an invalid import job. Your previous work is still here.');
+    if (menuProgress?.version !== version) startMenuProgress(version, 'Opening your menu link.', 'link');
     currentJob = job;
     for (;;) {
       if(version !== epoch) return;
@@ -456,14 +538,17 @@
         return;
       }
       accept(value);
-      importMessage(`Menu read from link · ${currentJob.status}. Review every dish and save the reviewed menu before continuing.${currentJob.errors.length ? ' ' + currentJob.errors.map(jobErrorText).join('; ') : ''}`);
+      importMessage('Menu read from link. Check the dishes, then save your menu.');
       return true;
     }
   }
   async function runImport(start) {
     const version = ++epoch; followingJob = true;
+    currentJob = null;
+    startMenuProgress(version, 'Opening your menu link.', 'link');
+    let imported = false;
     try {
-      const imported = await app.withServerOperation(async () => {
+      imported = await app.withServerOperation(async () => {
         importMessage('Starting menu reading… Large menus may take several minutes.');
         let result;
         try { result = await start(); }
@@ -477,7 +562,8 @@
         if(version !== epoch) return;
         if(result?.menu !== undefined) { // Explicit older-backend fallback, no simulated progress.
           if(!validateEnvelope(result) || result.menu?.source !== 'website' || result.menu.reviewed !== false || result.recommendations !== null) throw new Error('Invalid imported menu response. Your previous work is still here.');
-          accept(result);importMessage('Menu read from link. Review every dish and save the reviewed menu before continuing.');return true;
+          advanceMenuProgress(version, 2, 'Preparing your menu for review.');
+          accept(result);importMessage('Menu read from link. Check the dishes, then save your menu.');return true;
         }
         if (!validJob(result?.job)) {
           importMessage('The start response could not be read. Checking the existing import without starting another…');
@@ -489,7 +575,11 @@
       });
       if(imported && version === epoch) {$('restaurant-name').focus({preventScroll:true});$('menu-editor').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});}
     } catch(error) {if(version === epoch) importMessage(error.message);}
-    finally {followingJob=false;reconnectingJob=false;update();jobControls();}
+    finally {
+      if (!menuProgress || menuProgress.version === version) { followingJob=false; reconnectingJob=false; }
+      finishMenuProgress(version, Boolean(imported));
+      update();jobControls();
+    }
   }
   async function importMenu(url) {
     if (app.busy || !app.ready || app.mode !== 'server' || !loaded || followingJob) return;
@@ -564,41 +654,46 @@
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this photo? Only a successful analysis replaces saved work. Unsaved editor changes will be replaced.')) return;
     const file = $('menu-file').files[0];
     const version = ++epoch;
-    extractionPercent = 0;
-    update();
+    startMenuProgress(version, 'Preparing your photo.');
+    let completed = false;
     try {
       await app.withServerOperation(async () => {
-        extractionPercent = 20; update();
         message('Preparing photo and analyzing with AI…');
         const image_data = await preparePhoto(file);
         if (version !== epoch) return;
-        extractionPercent = 45; update();
+        advanceMenuProgress(version, 1, 'Reading the dishes in your photo.');
         const result = await request('/api/menu/extract','POST',{image_data});
         if (version !== epoch) return;
-        extractionPercent = 90; update();
+        advanceMenuProgress(version, 2, 'Preparing your menu for review.');
         accept(result);
-        extractionPercent = 100; update();
-        message('Photo analyzed. Review every dish and save the reviewed menu before continuing.');
+        completed = true;
+        message('Photo read. Check the dishes, then save your menu.');
       });
     } catch (error) { if (version === epoch) message(error.message); }
-    extractionPercent = null;
+    finally { finishMenuProgress(version, completed); }
     update();
   });
   $('read-pdf').addEventListener('click', async () => {
     if (app.busy || !$('pdf-file').files[0]) return;
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this PDF? Only a successful read replaces saved work.')) return;
     const version = ++epoch;
+    startMenuProgress(version, 'Preparing your PDF.', 'pdf');
+    let completed = false;
     try {
       await app.withServerOperation(async () => {
         message('Reading uploaded PDF…');
         const payload = await preparePdf($('pdf-file').files[0]);
         if (version !== epoch) return;
+        advanceMenuProgress(version, 1, 'Reading the dishes in your PDF.');
         const result = await request('/api/menu/import-upload', 'POST', payload);
         if (version !== epoch) return;
+        advanceMenuProgress(version, 2, 'Preparing your menu for review.');
         accept(result);
-        message('PDF read. Review every dish and save the reviewed menu before continuing.');
+        completed = true;
+        message('PDF read. Check the dishes, then save your menu.');
       });
     } catch (error) { if (version === epoch) message(error.message); }
+    finally { finishMenuProgress(version, completed); }
     update();
   });
   $('menu-preview').addEventListener('load', () => setTimeout(update,0));
@@ -656,7 +751,7 @@
   $('generate-recommendations').addEventListener('click', () => { if (!dirty && envelope.menu?.reviewed) void operate('/api/recommendations','POST',{},'Generating recommendations…'); });
   $('retry-menu').addEventListener('click', () => { if (!app.busy) void refresh(); });
   window.addEventListener('forkcast:lock', update);
-  window.addEventListener('forkcast:cleared', () => { stopRecommendationProgress(recommendationProgress?.version); epoch++; wakePoll?.(); for (const controller of jobRequests) controller.abort(); jobRequests.clear(); currentJob = null; followingJob = false; cancellingJob = false; reconnectingJob = false; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; $('pdf-file').value = ''; editor(null); renderResults(); $('menu-import-status').textContent = ''; message('Menu and recommendations cleared.'); void refresh(); });
+  window.addEventListener('forkcast:cleared', () => { stopRecommendationProgress(recommendationProgress?.version); finishMenuProgress(menuProgress?.version); $('menu-job-details').replaceChildren(); epoch++; wakePoll?.(); for (const controller of jobRequests) controller.abort(); jobRequests.clear(); currentJob = null; followingJob = false; cancellingJob = false; reconnectingJob = false; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; $('pdf-file').value = ''; editor(null); renderResults(); $('menu-import-status').textContent = ''; message('Menu and recommendations cleared.'); void refresh(); });
   async function refresh() {
     if (app.mode !== 'server') return;
     const version = epoch;
@@ -679,6 +774,7 @@
   async function resumeImport() {
     if(app.busy || followingJob) return;
     const version = epoch;
+    let imported = false;
     try {
       await app.withServerOperation(async () => {
         let result;
@@ -695,10 +791,14 @@
           return; // Already loaded this publication or a newer review/result.
         }
         followingJob=true;
-        await followJob(result.job,version);
+        imported = await followJob(result.job,version);
       });
     } catch(error) {if(version === epoch) importMessage(error.message);}
-    finally {followingJob=false;reconnectingJob=false;update();}
+    finally {
+      if (!menuProgress || menuProgress.version === version) { followingJob=false; reconnectingJob=false; }
+      finishMenuProgress(version, Boolean(imported));
+      update();
+    }
   }
   app.readinessPromise.then(async () => {
     contextKey = JSON.stringify(app.context);

@@ -69,7 +69,7 @@ test('hostile saved text is literal and never becomes context markup', async ({ 
 test('legacy empty fields remain explicit and missing currency retains USD fallback', async ({ page }) => {
   await setup(page, { state: { profile: { budget: '15' }, craving: 'Warm soup', mood: 'Comforting' }, menu: { source: 'manual' } });
   await expect(value(page, 'Saved craving')).toHaveText('Warm soup');
-  await expect(value(page, 'Budget')).toContainText('15 USD per dish (no currency conversion)');
+  await expect(value(page, 'Budget')).toContainText('$15.00 per dish (no currency conversion)');
   for (const label of ['Favorites', 'Dislikes', 'Dietary needs', 'Allergies', 'Spice preference']) await expect(value(page, label)).toHaveText('Not provided');
   await expect(value(page, 'Confirmed learned tastes')).toHaveCount(0);
   await expect(page.locator('#recommendation-context')).toContainText('Manually entered menu');
@@ -158,7 +158,7 @@ test('ranking conflict retains the established reload guidance', async ({ page }
   expect(api.calls.filter(call => call.path === '/api/recommendations')).toHaveLength(1);
 });
 
-test('explicit ranking shows indeterminate progress and elapsed time while sending one POST', async ({ page }) => {
+test('explicit ranking shows completed steps and elapsed time while sending one POST', async ({ page }) => {
   await page.clock.install();
   const api = await setup(page);
   let held;
@@ -167,7 +167,9 @@ test('explicit ranking shows indeterminate progress and elapsed time while sendi
   await page.locator('#generate-recommendations').evaluate(button => { button.click(); button.click(); });
   await expect(page.getByRole('progressbar', { name: 'Generating recommendations' })).toBeVisible();
   await expect(page.locator('#recommendation-status')).toContainText('Generating recommendations');
-  await expect(page.locator('#recommendation-progress')).not.toHaveAttribute('value');
+  await expect(page.locator('#recommendation-progress')).toHaveAttribute('value', '1');
+  await expect(page.locator('#recommendation-progress')).toHaveAttribute('max', '3');
+  await expect(page.locator('#recommendation-progress-count')).toHaveText('Step 2 of 3');
   await expect(page.locator('#recommendation-elapsed')).toHaveText('Elapsed: 0 seconds');
   await page.clock.runFor(3000);
   await expect(page.locator('#recommendation-elapsed')).toHaveText('Elapsed: 3 seconds');
@@ -225,7 +227,7 @@ for (const width of [320, 1440]) {
     await page.locator('#generate-recommendations').click();
     await expect(page.getByRole('progressbar', { name: 'Generating recommendations' })).toBeVisible();
     await page.clock.runFor(3000);
-    const geometry = await page.locator('#recommendation-progress').evaluate(bar => ({ width: bar.getBoundingClientRect().width, available: bar.parentElement.getBoundingClientRect().width, animation: getComputedStyle(bar).animationName, overflow: document.documentElement.scrollWidth > innerWidth }));
+    const geometry = await page.locator('#recommendation-progress').evaluate(bar => ({ width: bar.getBoundingClientRect().width, available: bar.parentElement.clientWidth - parseFloat(getComputedStyle(bar.parentElement).paddingLeft) - parseFloat(getComputedStyle(bar.parentElement).paddingRight), animation: getComputedStyle(bar).animationName, overflow: document.documentElement.scrollWidth > innerWidth }));
     expect(geometry.width).toBeCloseTo(geometry.available, 0);
     expect(geometry.animation).toBe('none');
     expect(geometry.overflow).toBe(false);
@@ -249,9 +251,14 @@ for (const status of [200, 504, 409]) {
     await page.clock.runFor(2000);
     await held.fulfill(status === 200 ? { json: api.envelope } : { status, json: {} });
     await expect(page.locator('#generate-recommendations')).toBeEnabled();
-    await expect(page.locator('#recommendation-loading')).toBeHidden();
+    if (status === 200) {
+      await expect(page.locator('#recommendation-loading')).toHaveAttribute('data-state', 'complete');
+      await expect(page.locator('#recommendation-progress')).toHaveAttribute('value', '3');
+    } else await expect(page.locator('#recommendation-loading')).toBeHidden();
+    const stoppedElapsed = await page.locator('#recommendation-elapsed').textContent();
     await page.clock.runFor(3000);
-    await expect(page.locator('#recommendation-elapsed')).toHaveText('Elapsed: 0 seconds');
+    await expect(page.locator('#recommendation-elapsed')).toHaveText(stoppedElapsed);
+    if (status !== 200) await expect(page.locator('#recommendation-elapsed')).toHaveText('Elapsed: 0 seconds');
     await expect(page.locator('.recommendation-card h2')).toHaveText('Tomato soup');
     await expect(page.locator('#recommendation-context h3')).toHaveText("JAY'S PASTAS");
   });
@@ -309,7 +316,7 @@ test('saved recommendation context has a restaurant heading and readable labeled
   await expect(context.getByRole('heading', { name: "JAY'S PASTAS" })).toBeVisible();
   await expect(context).toContainText('Uploaded menu photo');
   await expect(context).toContainText('Reviewed menu');
-  for (const [label, expected] of [['Saved craving', 'Comforting'], ['Budget', '15 USD per dish'], ['Favorites', 'Thai food, potatoes'], ['Dislikes', 'Bean sprouts'], ['Dietary needs', 'Not provided'], ['Allergies', 'Dairy'], ['Spice preference', 'Hot']]) await expect(value(page, label)).toContainText(expected);
+  for (const [label, expected] of [['Saved craving', 'Comforting'], ['Budget', '$15.00 per dish'], ['Favorites', 'Thai food, potatoes'], ['Dislikes', 'Bean sprouts'], ['Dietary needs', 'Not provided'], ['Allergies', 'Dairy'], ['Spice preference', 'Hot']]) await expect(value(page, label)).toContainText(expected);
   await expect(context).toContainText('no currency conversion');
   await expect(context).toContainText('Confirm ingredients and allergy requirements with staff');
   expect(api.calls.every(call => call.method === 'GET')).toBe(true);

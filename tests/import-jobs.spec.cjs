@@ -61,7 +61,7 @@ const summary=(status='running')=>({id:'synthetic-job',status,phase:'extracting'
 test('synthetic job start polls under a shared lock, cancel stays enabled and retry is explicit',async({page})=>{
  const api=await setup(page,40);const calls=[];let job=summary();
  await page.route('**/api/menu/import-jobs**',async r=>{const p=new URL(r.request().url()).pathname;calls.push({path:p,method:r.request().method(),body:r.request().postDataJSON()});if(p.endsWith('/active'))return r.fulfill({json:{job:null}});if(p.endsWith('/cancel'))job={...job,status:'cancelled',cancel_requested:true};if(p.endsWith('/retry'))job={...job,status:'failed',errors:['Synthetic batch unavailable']};return r.fulfill({status:r.request().method()==='POST'?202:200,json:{job}});});
- await page.locator('#menu-url').fill('https://synthetic.example/menu');page.on('dialog',d=>d.accept());await page.locator('#import-menu').evaluate(b=>{b.click();b.click();});await expect(page.locator('#cancel-import')).toBeEnabled();await expect(page.locator('#save-reviewed')).toBeDisabled();await expect(page.locator('#menu-import-status')).toContainText('1/4 batches');await page.locator('#cancel-import').click();await expect(page.locator('#retry-import')).toBeEnabled();expect(calls.filter(c=>c.path==='/api/menu/import-jobs'&&c.method==='POST')).toHaveLength(1);await expect(page.locator('.catalog-row')).toHaveCount(10);await page.locator('#retry-import').click();await expect(page.locator('#menu-import-status')).toContainText('failed');expect(calls.find(c=>c.path.endsWith('/retry')).body).toEqual({menu_revision:1,state_revision:1});
+ await page.locator('#menu-url').fill('https://synthetic.example/menu');page.on('dialog',d=>d.accept());await page.locator('#import-menu').evaluate(b=>{b.click();b.click();});await expect(page.locator('#cancel-import')).toBeEnabled();await expect(page.locator('#save-reviewed')).toBeDisabled();await expect(page.locator('#menu-progress-note')).toContainText('1 of 4');await expect(page.locator('#menu-job-details')).toContainText('1/4 batches');await page.locator('#cancel-import').click();await expect(page.locator('#retry-import')).toBeEnabled();expect(calls.filter(c=>c.path==='/api/menu/import-jobs'&&c.method==='POST')).toHaveLength(1);await expect(page.locator('.catalog-row')).toHaveCount(10);await page.locator('#retry-import').click();await expect(page.locator('#menu-import-status')).toContainText('could not be read');expect(calls.find(c=>c.path.endsWith('/retry')).body).toEqual({menu_revision:1,state_revision:1});
 });
 
 
@@ -104,6 +104,7 @@ test('partial commit keeps its failed-page explanation visible after loading rev
  page.on('dialog',d=>d.accept());await page.locator('#menu-url').fill('https://synthetic.example/menu.pdf');await page.locator('#import-menu').click();
  await expect(page.locator('#save-reviewed')).toBeEnabled();
  await expect(page.locator('#menu-import-status')).toContainText('Menu read from link');
- await expect(page.locator('#menu-import-status')).toContainText('This PDF page could not be read');
- await expect(page.locator('#menu-import-status')).toContainText('page 3');
+ await page.locator('#menu-job-details summary').click();
+ await expect(page.locator('#menu-job-details')).toContainText('This PDF page could not be read');
+ await expect(page.locator('#menu-job-details')).toContainText('page 3');
 });
