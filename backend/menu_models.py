@@ -75,6 +75,24 @@ class ExtractMenu(WorkflowVersion):
         from .images import validate_image
         return validate_image(value)
 
+class UploadMenu(WorkflowVersion):
+    filename: Annotated[str, Field(min_length=1, max_length=255)]
+    file_data: Annotated[str, Field(max_length=4_200_000)]
+
+    @field_validator('file_data')
+    @classmethod
+    def valid_pdf(cls, value):
+        import base64, binascii
+        if not value.startswith('data:application/pdf;base64,'):
+            raise ValueError('PDF required')
+        try:
+            data = base64.b64decode(value.split(',', 1)[1], validate=True)
+        except (ValueError, binascii.Error):
+            raise ValueError('Invalid PDF') from None
+        if not data.startswith(b'%PDF-') or len(data) > 3 * 1024 * 1024:
+            raise ValueError('Invalid PDF')
+        return value
+
 class PhotoItem(MenuItem):
     id: None = None
 

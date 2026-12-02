@@ -166,6 +166,13 @@ def create_app(settings=None):
         from .web_import import import_menu_url
         return await run_in_threadpool(import_menu_url, settings, request_workspace(request), body, getattr(app.state, 'model_transport', None))
 
+    @app.post('/api/menu/import-upload')
+    async def import_uploaded_menu(request: Request):
+        from .menu_models import UploadMenu
+        from .web_import import import_pdf_upload
+        body = await parse_write(request, UploadMenu)
+        return await run_in_threadpool(import_pdf_upload, settings, request_workspace(request), body, getattr(app.state, 'model_transport', None))
+
     @app.post('/api/menu/import-jobs', status_code=202)
     async def create_import_job(request: Request):
         from .menu_models import ImportMenu
