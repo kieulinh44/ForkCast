@@ -155,7 +155,7 @@
     for (const item of matches.slice(page*pageSize,(page+1)*pageSize)) {
       const row = text('article','','catalog-row'); row.dataset.itemId = item.id;
       const summary = text('div','','catalog-summary');
-      summary.append(text('strong',item.name || 'New dish'),text('p',item.description.slice(0,160),'catalog-description'),text('span',`${item.price === null ? 'Price unknown' : (money(item.price, $('menu-currency').value) || item.price + ' ' + ($('menu-currency').value || '(currency unknown)'))} · ${item.category || 'Uncategorized'}`,'muted'));
+      summary.append(text('strong',item.name || 'New dish'),text('p',item.description,'catalog-description'),text('span',`${item.price === null ? 'Price unknown' : (money(item.price, $('menu-currency').value) || item.price + ' ' + ($('menu-currency').value || '(currency unknown)'))} · ${item.category || 'Uncategorized'}`,'muted'));
       const origin = origins.get(item.id);
       if (origin && (origin.source_page || origin.source_section || safeSourceUrl(origin.source_url))) {
         const evidence = text('p', [Number.isSafeInteger(origin.source_page) && origin.source_page > 0 ? `Source page ${origin.source_page}` : '',typeof origin.source_section === 'string' ? origin.source_section : ''].filter(Boolean).join(' · '),'muted');
