@@ -19,6 +19,41 @@ def test_text_menu_requires_exact_source_evidence_and_preserves_unknown_prices()
     assert 'id' not in menu['items'][0] or menu['items'][0]['id'] is None
 
 
+def test_dollar_sign_in_source_establishes_usd_currency():
+    from backend.web_import import grounded_text_menu
+    dollar_text = 'Sample Cafe Lentil Bowl Lentils and lemon $12.00'
+    data = {'restaurant_name': 'Sample Cafe', 'currency': 'USD',
+            'items': [{'name': 'Lentil Bowl', 'description': 'Lentils and lemon',
+                       'price': 12.0, 'price_note': '',
+                       'evidence': 'Lentil Bowl Lentils and lemon $12.00'}]}
+    menu = grounded_text_menu(data, dollar_text)
+    assert menu['currency'] == 'USD'
+
+
+def test_other_currency_requires_literal_code_even_with_dollar_sign(data=None):
+    from backend.web_import import grounded_text_menu
+    dollar_text = 'Sample Cafe Lentil Bowl Lentils and lemon $12.00'
+    data = {'restaurant_name': 'Sample Cafe', 'currency': 'CAD',
+            'items': [{'name': 'Lentil Bowl', 'description': 'Lentils and lemon',
+                       'price': 12.0, 'price_note': '',
+                       'evidence': 'Lentil Bowl Lentils and lemon $12.00'}]}
+    with pytest.raises(HTTPException) as error:
+        grounded_text_menu(data, dollar_text)
+    assert error.value.status_code == 502
+
+
+def test_usd_still_rejected_without_dollar_or_literal_code():
+    from backend.web_import import grounded_text_menu
+    plain_text = 'Sample Cafe Lentil Bowl Lentils and lemon 12.00'
+    data = {'restaurant_name': 'Sample Cafe', 'currency': 'USD',
+            'items': [{'name': 'Lentil Bowl', 'description': 'Lentils and lemon',
+                       'price': 12.0, 'price_note': '',
+                       'evidence': 'Lentil Bowl Lentils and lemon 12.00'}]}
+    with pytest.raises(HTTPException) as error:
+        grounded_text_menu(data, plain_text)
+    assert error.value.status_code == 502
+
+
 @pytest.mark.parametrize('change', ['name','description','price','evidence','currency','restaurant','extra','no_evidence','model_id'])
 def test_fabricated_or_malformed_source_facts_are_rejected(change):
     from backend.web_import import grounded_text_menu

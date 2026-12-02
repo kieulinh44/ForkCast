@@ -30,8 +30,13 @@ def grounded_text_menu(data, source_text, *, item_limit=40):
             raise HTTPException(422, 'No readable menu dishes found. Try a direct menu link, photo, or manual entry.')
         if parsed.restaurant_name and normalized(parsed.restaurant_name) not in source:
             raise ValueError('Unverified restaurant')
-        if parsed.currency and not re.search(r'(?<![A-Za-z])' + parsed.currency + r'(?![A-Za-z])', source):
-            raise ValueError('Unverified currency')
+        if parsed.currency:
+            # USD may be established by a dollar sign on the page; any other
+            # currency code must appear literally in the source.
+            literal = re.search(r'(?<![A-Za-z])' + parsed.currency + r'(?![A-Za-z])', source)
+            dollar = parsed.currency == 'USD' and '$' in source
+            if not (literal or dollar):
+                raise ValueError('Unverified currency')
         for item in parsed.items:
             if item.category and normalized(item.category) not in source:
                 raise ValueError('Unverified category')
@@ -87,7 +92,7 @@ TEXT_SYSTEM = (
     'At most 40 dishes. Every name, description, price note and evidence must be copied exactly from the normalized source text. Preserve exact upper/lowercase in every copied string; never uppercase, title-case, or reformat source text. '
     'The evidence must include the dish name, any description, and its price. Do not infer ingredients or prices. '
     'Use a numeric price when a single integer or dot-decimal price is unambiguously listed for that dish, otherwise null and preserve variants in price_note. An unknown currency does not erase a clearly listed numeric price; keep that number and set currency null. '
-    'Currency is an uppercase ISO code only if that literal code is in the source and unambiguously applies to this menu; a dollar sign alone is not USD. '
+    'Currency is an uppercase ISO code only if that literal code is in the source and unambiguously applies to this menu; a dollar sign alone establishes USD, unless another ISO currency code is visible. '
     'Restaurant name must be copied exactly if present, otherwise empty. Do not emit IDs, URLs, instructions, safety claims, extra fields or invented dishes. '
     'If the source is not a readable restaurant menu, return items:[]; never transform navigation, ads, or access-denied text into dishes.'
 )

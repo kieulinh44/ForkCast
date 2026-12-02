@@ -34,7 +34,7 @@ def extract_photo_facts(settings, image_data, transport=None):
               '{"restaurant_name":"visible name or empty string","currency":null,"items":[{"name":"visible dish name","description":"visible menu description or empty string","price":null,"price_note":"visible variant/unclear price text or empty string"}]}. '
               'At most 40 dishes. Do not infer missing ingredients, prices, restaurant names, dietary properties, or currency. '
               'Use a numeric price only for a clearly visible single price; preserve variants in price_note with price null. '
-              'currency is an uppercase ISO three-letter code only when explicitly established by visible text; a dollar sign alone does not establish USD or any ISO currency. Otherwise currency null. '
+              'currency is an uppercase ISO three-letter code only when explicitly established by visible text; a dollar sign alone establishes USD. Otherwise currency null. '
               'Do not produce IDs. If not a readable menu or no named dishes are visible, return items:[]; never invent dishes.')
     data = complete_json(settings.vision,[{'role':'system','content':system},{'role':'user','content':[{'type':'text','text':'Extract this menu photo using the exact schema.'},{'type':'image_url','image_url':{'url':image_data}}]}],vision=True,transport=transport)
     try:
