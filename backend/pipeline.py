@@ -36,13 +36,19 @@ def extract_photo_facts(settings, image_data, transport=None):
               'Use a numeric price only for a clearly visible single price; preserve variants in price_note with price null. '
               'currency is an uppercase ISO three-letter code only when explicitly established by visible text; a dollar sign alone establishes USD. Otherwise currency null. '
               'Do not produce IDs. If not a readable menu or no named dishes are visible, return items:[]; never invent dishes.')
-    data = complete_json(settings.vision,[{'role':'system','content':system},{'role':'user','content':[{'type':'text','text':'Extract this menu photo using the exact schema.'},{'type':'image_url','image_url':{'url':image_data}}]}],vision=True,transport=transport)
+    data = complete_json(settings.vision,[{'role':'system','content':system},{'role':'user','content':[{'type':'text','text':'Extract this menu photo using the exact schema.'},{'type':'image_url','image_url':{'url':image_data}}]}],vision=True,extraction=True,transport=transport)
+    truncated_count = 0
+    if isinstance(data, dict) and isinstance(data.get('items'), list) and len(data['items']) > 40:
+        truncated_count = len(data['items'])
+        data = {**data, 'items': data['items'][:40]}
     try:
         menu = PhotoMenu.model_validate(data).model_dump()
     except ValidationError:
         raise HTTPException(502,'AI service returned an invalid menu') from None
     if not menu['items']:
         raise HTTPException(422,'No readable menu dishes found; try another photo or enter the menu manually')
+    if truncated_count:
+        menu['extracted_item_count'] = truncated_count
     return menu
 
 
@@ -52,7 +58,8 @@ def extract(settings, cookie, body, transport=None):
         menu = extract_photo_facts(settings, body.image_data, transport=transport)
         for item in menu['items']:
             item['id'] = secrets.token_urlsafe(12)
-        menu.update(reviewed=False,source='photo',warnings=['AI-extracted text may be incomplete or incorrect. Review every dish, price, and currency before saving.'])
+        warning = f"Photo extraction returned {menu['extracted_item_count']} dishes; the first 40 are shown for review." if menu.get('extracted_item_count') else 'AI-extracted text may be incomplete or incorrect. Review every dish, price, and currency before saving.'
+        menu.update(reviewed=False,source='photo',warnings=[warning])
         return write_workflow(settings,cookie,body,menu)
 
 

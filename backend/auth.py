@@ -102,7 +102,7 @@ class AuthMiddleware:
         protected = path.startswith('/api/auth/') or (path.startswith('/api/') and path != '/api/health' and COOKIE in request.cookies)
         if protected:
             local = request.url.hostname in ('localhost', '127.0.0.1', '::1')
-            if (not local and not self.settings.secure_cookie) or (self.settings.secure_cookie and request.url.scheme != 'https'):
+            if (not local and not self.settings.secure_cookie and not self.settings.allow_insecure_lan) or (self.settings.secure_cookie and request.url.scheme != 'https'):
                 return await JSONResponse({'detail': 'HTTPS with secure cookies required'}, status_code=403)(scope, receive, send)
         if not path.startswith('/api/') or path == '/api/health' or path.startswith('/api/auth/'):
             return await self.app(scope, receive, send)

@@ -69,6 +69,7 @@
     $('manual-menu').disabled = locked;
     $('clear-menu').disabled = locked;
     $('analyze-menu').disabled = locked || !$('menu-file').files[0] || $('menu-preview').hidden;
+    $('read-pdf').disabled = locked || !$('pdf-file').files[0];
     $('menu-file').disabled = locked && app.mode === 'server';
     $('remove-photo').disabled = app.busy;
     $('save-reviewed').disabled = locked;
@@ -459,6 +460,14 @@
     if (!button || button.disabled || !app.menuLinks.includes(button.dataset.readMenuUrl)) return;
     void importMenu(button.dataset.readMenuUrl);
   });
+  async function preparePdf(file) {
+    if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) throw new Error('Choose a text-based PDF menu up to 10 MB.');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+    const file_data = `data:application/pdf;base64,${btoa(binary)}`;
+    return { filename: file.name, file_data };
+  }
   $('analyze-menu').addEventListener('click', async () => {
     if (app.busy || !$('menu-file').files[0]) return;
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this photo? Only a successful analysis replaces saved work. Unsaved editor changes will be replaced.')) return;
@@ -477,10 +486,44 @@
     } catch (error) { if (version === epoch) message(error.message); }
     update();
   });
+  $('read-pdf').addEventListener('click', async () => {
+    if (app.busy || !$('pdf-file').files[0]) return;
+    if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this PDF? Only a successful read replaces saved work.')) return;
+    const version = ++epoch;
+    try {
+      await app.withServerOperation(async () => {
+        message('Reading uploaded PDF…');
+        const payload = await preparePdf($('pdf-file').files[0]);
+        if (version !== epoch) return;
+        const result = await request('/api/menu/import-upload', 'POST', payload);
+        if (version !== epoch) return;
+        accept(result);
+        message('PDF read. Review every dish and save the reviewed menu before continuing.');
+      });
+    } catch (error) { if (version === epoch) message(error.message); }
+    update();
+  });
   $('menu-preview').addEventListener('load', () => setTimeout(update,0));
   $('menu-preview').addEventListener('error', () => setTimeout(update,0));
-  $('menu-file').addEventListener('change', () => { message('New selected photo is a local preview, not your current reviewed menu. Click Analyze photo with AI to replace it.'); update(); });
+  $('menu-file').addEventListener('change', () => {
+    const file = $('menu-file').files[0];
+    if (!file) { message(''); update(); return; }
+    message('New selected photo is a local preview, not your current reviewed menu. Click Analyze photo with AI to replace it.');
+    update();
+  });
   $('remove-photo').addEventListener('click', update);
+  $('pdf-file').addEventListener('change', () => {
+    const file = $('pdf-file').files[0];
+    if (!file) { message(''); update(); return; }
+    if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) {
+      message('Choose a text-based PDF menu up to 10 MB.');
+      $('pdf-file').value = '';
+      update();
+      return;
+    }
+    message(`${file.name} selected. Click Read uploaded PDF to extract its text; no upload has occurred yet.`);
+    update();
+  });
   $('manual-menu').addEventListener('click', () => {
     if (app.busy || !loaded) return;
     if (envelope.menu && !confirm('Replace the current menu editor? Your saved menu is unchanged until you save.')) return;
@@ -506,7 +549,7 @@
   $('generate-recommendations').addEventListener('click', () => { if (!dirty && envelope.menu?.reviewed) void operate('/api/recommendations','POST',{},'Generating recommendations…'); });
   $('retry-menu').addEventListener('click', () => { if (!app.busy) void refresh(); });
   window.addEventListener('forkcast:lock', update);
-  window.addEventListener('forkcast:cleared', () => { epoch++; wakePoll?.(); for (const controller of jobRequests) controller.abort(); jobRequests.clear(); currentJob = null; followingJob = false; cancellingJob = false; reconnectingJob = false; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; editor(null); renderResults(); $('menu-import-status').textContent = ''; message('Menu and recommendations cleared.'); void refresh(); });
+  window.addEventListener('forkcast:cleared', () => { epoch++; wakePoll?.(); for (const controller of jobRequests) controller.abort(); jobRequests.clear(); currentJob = null; followingJob = false; cancellingJob = false; reconnectingJob = false; envelope = {menu_revision:0,menu:null,recommendations:null}; dirty = false; manualReplacement = false; $('pdf-file').value = ''; editor(null); renderResults(); $('menu-import-status').textContent = ''; message('Menu and recommendations cleared.'); void refresh(); });
   async function refresh() {
     if (app.mode !== 'server') return;
     const version = epoch;

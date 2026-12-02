@@ -192,18 +192,24 @@
 <div class="panel">
 <span class="outline-label">PHOTO → REVIEWED MENU</span>
 <h2>Upload a restaurant menu</h2>
-<p class="muted">Choose a JPEG, PNG, or WebP image up to 10 MB and 40 megapixels. The original preview stays on your device. Only Analyze photo with AI sends a resized, metadata-free JPEG (up to 2400px) for extraction.</p>
+<p class="muted">Choose a JPEG, PNG, or WebP photo, or upload a text-based PDF menu up to 3 MB. Photos use Qwen vision; PDFs use text extraction and DeepSeek. Nothing is analyzed until you choose an explicit action.</p>
 <label class="upload-zone" for="menu-file">
 <span class="upload-symbol" aria-hidden="true">↑</span>
 <strong>Choose a menu photo</strong>
 <span>JPEG, PNG, or WebP · up to 10 MB</span>
 <input id="menu-file" type="file" accept="image/jpeg,image/png,image/webp">
 </label>
+<label class="upload-zone" for="pdf-file">
+<span class="upload-symbol" aria-hidden="true">▤</span>
+<strong>Choose a PDF menu</strong>
+<span>Text-based PDF · up to 10 MB</span>
+<input id="pdf-file" type="file" accept="application/pdf">
+</label>
 <p id="menu-message" role="status">
 </p>
 <img id="menu-preview" hidden alt="Your uploaded restaurant menu">
 <button type="button" class="secondary" id="remove-photo" hidden>Remove photo</button>
-<div class="stage-actions"><button id="analyze-menu" class="primary" type="button" disabled>Analyze photo with AI</button><button id="manual-menu" class="secondary" type="button" disabled>Enter menu manually</button></div>
+<div class="stage-actions"><button id="analyze-menu" class="primary" type="button" disabled>Analyze photo with AI</button><button id="read-pdf" class="primary" type="button" disabled>Read uploaded PDF</button><button id="manual-menu" class="secondary" type="button" disabled>Enter menu manually</button></div>
 <p class="safety">Explicit AI actions send sample photos and saved preferences to class services over unencrypted HTTP. Do not use private photos or real private allergy data. Selecting a photo alone does not upload it.</p>
 <p id="workflow-message" role="status" aria-live="polite"></p><button id="retry-menu" class="secondary" type="button" hidden>Retry loading menu</button>
 </div>
