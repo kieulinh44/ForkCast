@@ -189,28 +189,54 @@
 <p class="eyebrow">STEP 2 / RESTAURANT MENU</p>
 <h1 id="menu-title">Add the restaurant’s menu.</h1>
 <p class="lede">Add a menu photo or public restaurant link, review the extracted dishes, and save. You can also enter dishes manually. AI reading requires the Python backend.</p>
-<div class="panel">
-<span class="outline-label">PHOTO → REVIEWED MENU</span>
+<div class="panel menu-input-panel">
+<span class="outline-label">CHOOSE ONE WAY TO ADD IT</span>
 <h2>Upload a restaurant menu</h2>
-<p class="muted">Choose a JPEG, PNG, or WebP photo, or upload a text-based PDF menu up to 3 MB. Photos use Qwen vision; PDFs use text extraction and DeepSeek. Nothing is analyzed until you choose an explicit action.</p>
+<p class="muted">Choose a menu photo or public restaurant link. We only read the menu after you choose an explicit action.</p>
+<input id="pdf-file" type="file" accept="application/pdf" hidden>
+<button id="read-pdf" class="primary legacy-action" type="button" hidden disabled>Read uploaded PDF</button>
+<div class="menu-input-options">
+<div class="menu-input-option">
+<strong>Menu photo</strong>
+<span class="menu-input-detail">JPEG, PNG, or WebP · up to 10 MB</span>
 <label class="upload-zone" for="menu-file">
-<span class="upload-symbol" aria-hidden="true">↑</span>
 <strong>Choose a menu photo</strong>
-<span>JPEG, PNG, or WebP · up to 10 MB</span>
 <input id="menu-file" type="file" accept="image/jpeg,image/png,image/webp">
 </label>
-<label class="upload-zone" for="pdf-file">
-<span class="upload-symbol" aria-hidden="true">▤</span>
-<strong>Choose a PDF menu</strong>
-<span>Text-based PDF · up to 10 MB</span>
-<input id="pdf-file" type="file" accept="application/pdf">
-</label>
-<p id="menu-message" role="status">
-</p>
 <img id="menu-preview" hidden alt="Your uploaded restaurant menu">
 <button type="button" class="secondary" id="remove-photo" hidden>Remove photo</button>
-<div class="stage-actions"><button id="analyze-menu" class="primary" type="button" disabled>Analyze photo with AI</button><button id="read-pdf" class="primary" type="button" disabled>Read uploaded PDF</button><button id="manual-menu" class="secondary" type="button" disabled>Enter menu manually</button></div>
+<button id="analyze-menu" class="primary legacy-action" type="button" disabled>Analyze photo with AI</button>
+</div>
+<div class="menu-input-option menu-link-option">
+<strong>Restaurant link</strong>
+<span class="menu-input-detail">Public menu URL or restaurant homepage</span>
+<form id="menu-link-form" novalidate>
+<label for="menu-url">Restaurant menu link</label>
+<input id="menu-url" name="menuUrl" type="url" maxlength="2048" placeholder="https://restaurant.example/menu" aria-describedby="menu-link-help menu-link-message">
+<p id="menu-link-help" class="muted">Read menu from link imports it only when clicked. Save menu link keeps a bookmark separately.</p>
+<div class="menu-link-actions">
+<button id="import-menu" class="primary" type="button" disabled>Upload menu</button>
+<button class="secondary" type="submit">Save menu link</button>
+</div>
+<p id="menu-import-status" class="muted" aria-hidden="true"></p>
+<div class="menu-link-actions"><button id="check-import" class="secondary" type="button" hidden>Check import status</button><button id="cancel-import" class="secondary" type="button" hidden>Cancel menu reading</button><button id="retry-import" class="secondary" type="button" hidden>Retry failed or unfinished batches</button></div>
+<p id="menu-link-message" role="status" class="muted"></p>
+<section class="saved-menu" aria-labelledby="saved-menu-title">
+<h3 id="saved-menu-title">Saved restaurant links</h3>
+<p id="saved-menu-empty" class="muted">No restaurant link saved yet. Paste a link above and choose Save menu link.</p>
+<div id="saved-menu-details" hidden>
+<p id="saved-menu-status" class="saved-menu-status"></p>
+<ul id="saved-menu-list" class="saved-menu-list" aria-label="Saved menus"></ul>
+<p class="muted saved-menu-help">Keep up to 50 restaurant links. Each Read saved menu, Visit website, or Remove action applies only to its own entry.</p>
+</div>
+</section>
+</form>
+</div>
+</div>
+<p id="menu-message" role="status"></p>
+<div class="stage-actions"><button id="manual-menu" class="secondary" type="button" disabled>Enter menu manually</button></div>
 <p class="safety">Explicit AI actions send sample photos and saved preferences to class services over unencrypted HTTP. Do not use private photos or real private allergy data. Selecting a photo alone does not upload it.</p>
+<div id="menu-progress" class="menu-progress" hidden role="status" aria-live="polite"><div class="menu-progress-heading"><strong id="menu-progress-label">Extracting menu…</strong><span id="menu-progress-percent"></span></div><progress id="menu-progress-bar" max="100"></progress></div>
 <p id="workflow-message" role="status" aria-live="polite"></p><button id="retry-menu" class="secondary" type="button" hidden>Retry loading menu</button>
 </div>
 <form id="menu-editor" class="panel" hidden>
@@ -224,31 +250,6 @@
 <nav class="catalog-pagination" aria-label="Menu pages"><button id="catalog-prev" class="secondary" type="button">Previous</button><span id="catalog-count" role="status"></span><button id="catalog-next" class="secondary" type="button">Next</button></nav>
 <div class="menu-link-actions"><button id="add-dish" class="secondary" type="button">Add dish</button><button id="clear-menu" class="text-button" type="button">Clear menu and recommendations</button></div>
 <div class="review-save-bar"><p id="catalog-dirty" role="status"></p><button id="save-reviewed" class="primary" type="submit">Save reviewed menu</button></div>
-</form>
-<div class="panel menu-link-panel">
-<span class="outline-label">READ A PUBLIC MENU</span>
-<h2>Or use a restaurant link</h2>
-<form id="menu-link-form" novalidate>
-<label for="menu-url">Restaurant menu link</label>
-<input id="menu-url" name="menuUrl" type="url" maxlength="2048" placeholder="https://restaurant.example/menu" aria-describedby="menu-link-help menu-link-message">
-<p id="menu-link-help" class="muted">Paste a public menu URL or restaurant homepage. Read menu from link requires the Python backend; saving a link does not read it.</p>
-<div class="menu-link-actions">
-<button id="import-menu" class="primary" type="button" disabled>Read menu from link</button>
-<button class="secondary" type="submit">Save menu link</button>
-</div>
-<p id="menu-import-status" class="muted" aria-hidden="true"></p>
-<div class="menu-link-actions"><button id="check-import" class="secondary" type="button" hidden>Check import status</button><button id="cancel-import" class="secondary" type="button" hidden>Cancel menu reading</button><button id="retry-import" class="secondary" type="button" hidden>Retry failed or unfinished batches</button></div>
-<p id="menu-link-message" role="status" class="muted">
-</p>
-<section class="saved-menu" aria-labelledby="saved-menu-title">
-<h3 id="saved-menu-title">Saved restaurant links</h3>
-<p id="saved-menu-empty" class="muted">No restaurant link saved yet. Paste a link above and choose Save menu link.</p>
-<div id="saved-menu-details" hidden>
-<p id="saved-menu-status" class="saved-menu-status"></p>
-<ul id="saved-menu-list" class="saved-menu-list" aria-label="Saved menus"></ul>
-<p class="muted saved-menu-help">Keep up to 50 restaurant links. Each Read saved menu, Visit website, or Remove action applies only to its own entry. Adding a link does not replace your other links. Saving alone does not import or analyze a website; choose a Read action when you want to import it.</p>
-</div>
-</section>
 </form>
 <div class="notice">
 <strong>Read only when you choose.</strong>

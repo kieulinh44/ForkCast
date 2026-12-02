@@ -51,6 +51,37 @@
     else if (menu.extracted_item_count > menu.items.length) target.append(text('span', ` · Partial menu: ${menu.items.length} of ${menu.extracted_item_count} extracted dishes retained.`));
   }
   function message(value) { $('workflow-message').textContent = value; }
+  function updateProgress() {
+    const box = $('menu-progress');
+    if (!box) return;
+    const active = app.busy || followingJob;
+    box.hidden = !active;
+    if (!active) return;
+    const bar = $('menu-progress-bar');
+    const label = $('menu-progress-label');
+    const percent = $('menu-progress-percent');
+    if (followingJob && currentJob) {
+      const total = currentJob.total_batches || currentJob.total_pages;
+      const done = currentJob.total_batches ? currentJob.completed_batches : currentJob.processed_pages;
+      if (total > 0) {
+        const value = Math.min(100, Math.round(done / total * 100));
+        bar.value = value;
+        percent.textContent = `${value}%`;
+        label.textContent = `Reading menu · ${done}/${total} ${currentJob.total_batches ? 'batches' : 'pages'}`;
+      } else {
+        const phaseValue = {fetching: 5, parsing: 15, extracting: 20}[currentJob?.phase] ?? 0;
+        const value = extractionPercent ?? phaseValue;
+        bar.value = value;
+        percent.textContent = `${value}%`;
+        label.textContent = currentJob?.phase ? `Reading menu · ${currentJob.phase}` : 'Reading menu…';
+      }
+    } else {
+      const value = extractionPercent ?? 0;
+      bar.value = value;
+      percent.textContent = `${value}%`;
+      label.textContent = extractionPercent === null ? 'Extracting menu…' : 'Extracting menu with AI…';
+    }
+  }
   function update() {
     const available = app.mode === 'server' && app.ready && loaded;
     if (available) {
@@ -64,7 +95,8 @@
     document.querySelectorAll('#menu-dishes button, #menu-dishes input, #menu-dishes textarea').forEach(control => {control.disabled = locked;});
     $('catalog-prev').disabled = locked || page === 0;
     $('catalog-next').disabled = locked || (page+1)*pageSize >= filteredItems().length;
-    $('import-menu').disabled = locked;
+    const hasUpload = Boolean($('pdf-file').files[0] || $('menu-file').files[0] || $('menu-url').value.trim());
+    $('import-menu').disabled = locked || !hasUpload;
     document.querySelectorAll('[data-read-menu-url]').forEach(button => { button.disabled = locked; });
     $('manual-menu').disabled = locked;
     $('clear-menu').disabled = locked;
@@ -78,6 +110,7 @@
     jobControls();
     $('generate-recommendations').disabled = locked || dirty || !envelope.menu?.reviewed || !envelope.menu.items.length;
     $('continue-menu').disabled = app.mode === 'server' && (locked || dirty || !envelope.menu?.reviewed);
+    updateProgress();
   }
   function editor(menu) {
     $('menu-editor').hidden = !menu;
@@ -258,7 +291,7 @@
       window.ForkCastAuth?.requireReload?.(response.status);
       if (!response.ok && response.status === 404) { const error = new Error('Menu reading is unavailable on this server.'); error.status = 404; throw error; }
       const importStart = method === 'POST' && (path === '/api/menu/import' ||
-        (path === '/api/menu/import-jobs' && response.status === 503));
+        (path === '/api/menu/import-jobs' && [502,503,422].includes(response.status)));
       if (!response.ok && importStart && response.status !== 409) {
         const explanation = {
           422: 'No readable menu was found at this link. Try a direct menu URL',
@@ -288,7 +321,7 @@
         }
       }
       if (!response.ok) {
-        const error = new Error(response.status === 409 ? 'Data changed in another tab. Reload before saving; your current input is still here.' : response.status === 422 ? 'Could not use these details. Check the photo or menu fields and retry.' : 'The AI or server request failed. Your previous work is still here; retry.');
+        const error = new Error(response.status === 409 ? 'Data changed in another tab. Reload before saving; your current input is still here.' : response.status === 422 && path === '/api/menu/import-upload' ? 'This PDF has no selectable text. It is a scanned PDF; use the photo option for its pages or upload a text-based PDF.' : response.status === 422 ? 'Could not use these details. Check the photo or menu fields and retry.' : 'The AI or server request failed. Your previous work is still here; retry.');
         error.status = response.status;
         throw error;
       }
@@ -348,6 +381,7 @@
   function importMessage(value) { message(value); $('menu-import-status').textContent = value; }
   let currentJob = null;
   let followingJob = false;
+  let extractionPercent = null;
   let cancellingJob = false;
   let reconnectingJob = false;
   let wakePoll = null;
@@ -498,7 +532,20 @@
       }
     });
   });
-  $('import-menu').addEventListener('click', () => { void importMenu($('menu-url').value.trim()); });
+  $('import-menu').addEventListener('click', () => {
+    if ($('pdf-file').files[0]) $('read-pdf').click();
+    else if ($('menu-file').files[0]) $('analyze-menu').click();
+    else if ($('menu-url').value.trim()) void importMenu($('menu-url').value.trim());
+    else message('Choose a menu photo, PDF, or restaurant link first.');
+  });
+  $('menu-url').addEventListener('input', () => {
+    if ($('menu-url').value.trim()) {
+      if (!$('menu-preview').hidden) $('remove-photo').click();
+      $('menu-file').value = '';
+      $('pdf-file').value = '';
+    }
+    update();
+  });
   $('saved-menu-list').addEventListener('click', event => {
     const button = event.target.closest('button[data-read-menu-url]');
     if (!button || button.disabled || !app.menuLinks.includes(button.dataset.readMenuUrl)) return;
@@ -517,17 +564,24 @@
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this photo? Only a successful analysis replaces saved work. Unsaved editor changes will be replaced.')) return;
     const file = $('menu-file').files[0];
     const version = ++epoch;
+    extractionPercent = 0;
+    update();
     try {
       await app.withServerOperation(async () => {
+        extractionPercent = 20; update();
         message('Preparing photo and analyzing with AI…');
         const image_data = await preparePhoto(file);
         if (version !== epoch) return;
+        extractionPercent = 45; update();
         const result = await request('/api/menu/extract','POST',{image_data});
         if (version !== epoch) return;
+        extractionPercent = 90; update();
         accept(result);
+        extractionPercent = 100; update();
         message('Photo analyzed. Review every dish and save the reviewed menu before continuing.');
       });
     } catch (error) { if (version === epoch) message(error.message); }
+    extractionPercent = null;
     update();
   });
   $('read-pdf').addEventListener('click', async () => {
@@ -551,13 +605,22 @@
   $('menu-preview').addEventListener('error', () => setTimeout(update,0));
   $('menu-file').addEventListener('change', () => {
     const file = $('menu-file').files[0];
+    if (file) {
+      $('pdf-file').value = '';
+      $('menu-url').value = '';
+    }
     if (!file) { message(''); update(); return; }
-    message('New selected photo is a local preview, not your current reviewed menu. Click Analyze photo with AI to replace it.');
+    message('New selected photo is a local preview, not your current reviewed menu. Click Upload menu to analyze it.');
     update();
   });
   $('remove-photo').addEventListener('click', update);
   $('pdf-file').addEventListener('change', () => {
     const file = $('pdf-file').files[0];
+    if (file) {
+      if (!$('menu-preview').hidden) $('remove-photo').click();
+      $('menu-file').value = '';
+      $('menu-url').value = '';
+    }
     if (!file) { message(''); update(); return; }
     if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) {
       message('Choose a text-based PDF menu up to 10 MB.');

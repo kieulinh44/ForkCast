@@ -9,7 +9,7 @@ from test_auth import TestClient, StarletteTestClient, create_app, Settings, PAS
 DATA_ROUTES = [
     ('GET','/api/state'), ('PUT','/api/state'), ('DELETE','/api/state'),
     ('GET','/api/menu'), ('PUT','/api/menu'), ('DELETE','/api/menu'),
-    ('POST','/api/menu/extract'), ('POST','/api/menu/import'),
+    ('POST','/api/menu/extract'), ('POST','/api/menu/import'), ('POST','/api/menu/import-upload'),
     ('POST','/api/menu/import-jobs'), ('GET','/api/menu/import-jobs/active'), ('GET','/api/menu/import-jobs/latest'),
     ('GET','/api/menu/import-jobs/other'), ('POST','/api/menu/import-jobs/other/cancel'),
     ('POST','/api/menu/import-jobs/other/retry'), ('POST','/api/recommendations'),

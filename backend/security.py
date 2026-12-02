@@ -2,6 +2,7 @@
 from starlette.responses import JSONResponse
 
 MAX_BODY = 5 * 1024 * 1024
+UPLOAD_BODY = 15 * 1024 * 1024
 CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
 class SecurityMiddleware:
@@ -21,13 +22,14 @@ class SecurityMiddleware:
                 message['headers'] = headers
             await send(message)
 
+        limit = UPLOAD_BODY if scope['path'] == '/api/menu/import-upload' else MAX_BODY
         body = bytearray()
         while True:
             message = await receive()
             if message['type'] == 'http.disconnect':
                 return
             body.extend(message.get('body', b''))
-            if len(body) > MAX_BODY:
+            if len(body) > limit:
                 return await JSONResponse({'detail': 'Request too large'}, status_code=413)(scope, receive, secure_send)
             if not message.get('more_body', False):
                 break

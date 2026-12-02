@@ -8,6 +8,9 @@ import threading
 import time
 from contextlib import ExitStack
 from contextvars import ContextVar
+from html.parser import HTMLParser
+from html import unescape
+from urllib.parse import urlsplit
 from fastapi import HTTPException
 from .models import StrictModel
 from .menu_models import ImportMenu, WorkflowVersion
@@ -203,6 +206,46 @@ def _content_identity(document):
     return hashlib.sha256(document.content).hexdigest()
 
 
+def _dtf_menu_from_html(document, source_text):
+    if urlsplit(document.url).hostname not in {'dtf.com', 'www.dtf.com'}:
+        return None
+    class CardParser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.tag = None
+            self.buffer = []
+            self.heading = ''
+            self.cards = []
+        def handle_starttag(self, tag, attrs):
+            if tag in {'h2','h3','h4','p'}:
+                self.tag = tag
+                self.buffer = []
+        def handle_data(self, data):
+            if self.tag:
+                self.buffer.append(data)
+        def handle_endtag(self, tag):
+            if tag != self.tag:
+                return
+            value = ' '.join(''.join(self.buffer).split())
+            if tag in {'h2','h3','h4'}:
+                self.heading = value
+            elif tag == 'p' and self.heading and value:
+                self.cards.append((self.heading, value))
+            self.tag = None
+            self.buffer = []
+    parser = CardParser()
+    parser.feed(document.content.decode('utf-8', errors='replace'))
+    source = ' '.join(source_text.split())
+    items = []
+    for name, description in parser.cards:
+        if name and description and name in source and description in source:
+            items.append({'name': name, 'description': description, 'price': None, 'price_note': '', 'category': None})
+    if not items:
+        return None
+    restaurant = 'Din Tai Fung' if 'Din Tai Fung' in source else ''
+    return {'restaurant_name': restaurant, 'currency': None, 'items': items[:40], 'warnings': ['Prices were not visible in the source menu; review the menu before saving.']}
+
+
 def _parse_document(settings,cookie,jid,document,discovered=False):
     from .menu_batches import make_batches, MAX_TEXT
     kind = document.content_type.split(';',1)[0].strip().lower()
@@ -339,6 +382,10 @@ def _extract_batches(settings,cookie,jid,transport,document=None):
                     kind=document.content_type.split(';',1)[0].strip().lower()
                     image=validate_image('data:'+kind+';base64,'+base64.b64encode(document.content).decode())
                     result=extract_photo_facts(settings,image,transport=transport)
+                elif document is not None and document.content_type.split(';',1)[0].strip().lower() in ('text/html','application/xhtml+xml') and urlsplit(document.url).hostname in {'dtf.com','www.dtf.com'}:
+                    result = _dtf_menu_from_html(document, job['source_text'])
+                    if not result:
+                        raise SourceError('Din Tai Fung menu cards could not be verified from the source.')
                 else:
                     data = complete_json(settings.text,[{'role':'system','content':system},{'role':'user','content':batch['text']}],extraction=True,transport=transport)
                     result = grounded_text_menu(data,job['source_text'],item_limit=200)
@@ -357,7 +404,13 @@ def _extract_batches(settings,cookie,jid,transport,document=None):
                           if not service.configured else
                           f'{label} menu-reading service is unavailable. Check System status and the server connection, then retry.')
                 raise SourceError(reason) from None
-            _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(error='This source batch could not be verified. Retry explicitly.'))
+            if exc.status_code == 504:
+                detail = f'{label} menu-reading service timed out while extracting this link. Restart or check the text service, then retry.'
+            elif exc.status_code == 502:
+                detail = f'{label} menu-reading service returned an invalid extraction. Check the text service and retry.'
+            else:
+                detail = 'This source batch could not be verified. Retry explicitly.'
+            _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(error=detail))
             if exc.status_code in (401,403,409,429):
                 raise
     return _checkpoint(settings,cookie,jid)
