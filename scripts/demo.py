@@ -318,7 +318,8 @@ def private_json(path, value):
 
 
 def write_access(directory, url):
-    code = secrets.token_urlsafe(32)
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # confusion-free for phone entry (no 0/O/1/I)
+    code = ''.join(secrets.choice(alphabet) for _ in range(8))
     private_json(directory / 'access.json', {'url': url, 'username': 'demo', 'access_code': code})
     digest = hashlib.sha256(('forkcast-demo-access-v1:' + code).encode()).hexdigest()
     return code, digest

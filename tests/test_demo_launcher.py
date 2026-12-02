@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 import stat
 from unittest.mock import Mock
@@ -39,7 +40,8 @@ def test_credentials_are_private_random_and_domain_separated(tmp_path):
     code, digest = demo.write_access(directory, 'https://quiet-bird.trycloudflare.com')
     record = json.loads((directory / 'access.json').read_text())
     assert record == {'url': 'https://quiet-bird.trycloudflare.com', 'username': 'demo', 'access_code': code}
-    assert len(code) == 43
+    assert len(code) == 8
+    assert re.fullmatch(r'[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}', code)
     assert demo.write_access(directory, record['url'])[0] != code
     assert digest == hashlib.sha256(('forkcast-demo-access-v1:' + code).encode()).hexdigest()
     assert stat.S_IMODE(directory.stat().st_mode) == 0o700
