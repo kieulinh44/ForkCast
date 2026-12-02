@@ -77,7 +77,7 @@ class ExtractMenu(WorkflowVersion):
 
 class UploadMenu(WorkflowVersion):
     filename: Annotated[str, Field(min_length=1, max_length=255)]
-    file_data: Annotated[str, Field(max_length=4_200_000)]
+    file_data: Annotated[str, Field(max_length=14_000_000)]
 
     @field_validator('file_data')
     @classmethod
@@ -89,7 +89,7 @@ class UploadMenu(WorkflowVersion):
             data = base64.b64decode(value.split(',', 1)[1], validate=True)
         except (ValueError, binascii.Error):
             raise ValueError('Invalid PDF') from None
-        if not data.startswith(b'%PDF-') or len(data) > 3 * 1024 * 1024:
+        if not data.startswith(b'%PDF-') or len(data) > 10 * 1024 * 1024:
             raise ValueError('Invalid PDF')
         return value
 

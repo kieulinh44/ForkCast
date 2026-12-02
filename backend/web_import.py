@@ -188,11 +188,12 @@ def import_pdf_upload(settings, cookie, body, transport=None):
     from .pipeline import model_operation
     from .workflow import read_workflow, write_workflow
     from .inference import complete_json
-    from .menu_pdf import extract_pdf
+    from .menu_pdf import extract_pdf_pages
     with model_operation(settings, cookie):
         read_workflow(settings, cookie, body)
         pdf = base64.b64decode(body.file_data.split(',', 1)[1], validate=True)
-        text = normalized(extract_pdf(pdf))
+        pages = [page['text'] for page in extract_pdf_pages(pdf) if page.get('text')]
+        text = normalized('\n'.join(pages))
         if not text:
             raise HTTPException(422, 'No readable PDF menu text found; try a photo or manual entry')
         data = complete_json(settings.text, [

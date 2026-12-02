@@ -450,7 +450,7 @@
     void importMenu(button.dataset.readMenuUrl);
   });
   async function preparePdf(file) {
-    if (file.type !== 'application/pdf' || file.size > 3 * 1024 * 1024) throw new Error('Choose a text-based PDF menu up to 3 MB.');
+    if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) throw new Error('Choose a text-based PDF menu up to 10 MB.');
     const bytes = new Uint8Array(await file.arrayBuffer());
     let binary = '';
     for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
@@ -504,8 +504,8 @@
   $('pdf-file').addEventListener('change', () => {
     const file = $('pdf-file').files[0];
     if (!file) { message(''); update(); return; }
-    if (file.type !== 'application/pdf' || file.size > 3 * 1024 * 1024) {
-      message('Choose a text-based PDF menu up to 3 MB.');
+    if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) {
+      message('Choose a text-based PDF menu up to 10 MB.');
       $('pdf-file').value = '';
       update();
       return;
