@@ -53,12 +53,12 @@
 <aside id="account-panel" class="panel account-panel" aria-labelledby="account-title" hidden>
 <div class="section-heading"><h2 id="account-title">Your account · optional</h2><button id="account-close" class="text-button" type="button">Close account panel</button></div>
 <p id="account-status" role="status">Checking account availability…</p>
-<p id="account-help" class="muted">Keep using guest mode, or sign in to your saved workspace. Signing in never merges guest work. Emails are unverified identifiers; email verification and password recovery are not available. Local development: use sample credentials, not a reused password.</p>
+<p id="account-help" class="muted">Guest mode, or sign in to your saved workspace. Sign-in never merges guest work; emails are unverified identifiers. Use sample credentials, not a real password.</p>
 <div id="account-modes" class="empty-actions"><button id="account-login-mode" class="secondary" type="button" aria-pressed="true">Sign in</button><button id="account-register-mode" class="secondary" type="button" aria-pressed="false">Create account</button></div>
 <form id="account-form" class="form-grid">
 <label>Email<input id="account-email" name="email" type="email" autocomplete="username" maxlength="254" required></label>
 <label>Password<input id="account-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required aria-describedby="account-password-help"><small id="account-password-help">6–128 characters. Spaces are kept exactly as entered.</small></label>
-<label id="account-transfer-label" class="account-transfer full" hidden><input id="account-transfer" type="checkbox">Transfer this guest’s saved dining work into my NEW account. Unchecked starts a separate empty account; unsaved edits are not transferred.</label>
+<label id="account-transfer-label" class="account-transfer full" hidden><input id="account-transfer" type="checkbox">Move this guest’s saved dining work into my NEW account. Unchecked starts an empty account.</label>
 <div class="empty-actions full"><button id="account-submit" class="primary" type="submit">Sign in</button></div>
 </form>
 <button id="account-logout" class="secondary" type="button" hidden>Sign out</button>
@@ -83,7 +83,7 @@
 <div class="preview-note">
 <span class="outline-label">WHAT WORKS IN THIS PREVIEW</span>
 <h3>Save the details.<br>AI comes next.</h3>
-<p>You can save cravings, food preferences, restaurant links, and meal reviews in this browser. Menu reading, dish recommendations, and preference learning are not connected.</p>
+<p>Save cravings, preferences, restaurant links, and meal reviews here. Menu reading and AI recommendations are not connected.</p>
 </div>
 <div class="section-heading">
 <h2>How to choose your next meal</h2>
@@ -121,7 +121,7 @@
 <div class="home-bottom">
 <div>
 <h2>Dietary needs?<br>A budget to stick to?</h2>
-<p>Keep allergies, dietary requirements, likes, dislikes, and your budget in your taste profile. Saved preferences help tailor explicit recommendations from a reviewed menu when the Python backend is running.</p>
+<p>Keep allergies, diet, likes, dislikes, and budget here. Saved preferences tailor recommendations from a reviewed menu.</p>
 <span class="row-tag" id="profile-status">Set up your profile</span>
 <br>
 <button class="text-button" data-view="profile">Edit your taste profile <span aria-hidden="true">→</span>
