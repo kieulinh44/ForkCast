@@ -737,3 +737,18 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); }
   .flow-steps a[aria-current="step"] { background: var(--sage); color: var(--ink); }
   .panel { padding: 24px 18px; }
 }
+
+/* Saved restaurant links: surface as its own panel with a strong heading. */
+.saved-menu.panel {
+  margin-top: 18px;
+  padding: 16px 18px;
+}
+.saved-menu .section-heading {
+  border-bottom: 2px solid var(--accent, #b5451f);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+.saved-menu .section-heading h2 {
+  font-weight: 800;
+  letter-spacing: .3px;
+}

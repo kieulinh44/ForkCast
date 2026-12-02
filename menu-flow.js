@@ -13,6 +13,11 @@
   const pageSize = 10;
   let localId = 0;
   const jobRequests = new Set();
+  function money(value, currency) {
+    if (!Number.isFinite(value) || currency == null) return null;
+    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: String(currency).toUpperCase() }).format(value); }
+    catch { return null; }
+  }
   function itemCopy(item) {
     return {id:item.id || `local-${Date.now()}-${++localId}`,name:item.name || '',description:item.description || '',price:item.price ?? null,price_note:item.price_note || '',...(item.category ? {category:item.category} : {})};
   }
@@ -150,7 +155,7 @@
     for (const item of matches.slice(page*pageSize,(page+1)*pageSize)) {
       const row = text('article','','catalog-row'); row.dataset.itemId = item.id;
       const summary = text('div','','catalog-summary');
-      summary.append(text('strong',item.name || 'New dish'),text('p',item.description.slice(0,160),'catalog-description'),text('span',`${item.price === null ? 'Price unknown' : item.price + ' ' + ($('menu-currency').value || '(currency unknown)')} · ${item.category || 'Uncategorized'}`,'muted'));
+      summary.append(text('strong',item.name || 'New dish'),text('p',item.description.slice(0,160),'catalog-description'),text('span',`${item.price === null ? 'Price unknown' : (money(item.price, $('menu-currency').value) || item.price + ' ' + ($('menu-currency').value || '(currency unknown)'))} · ${item.category || 'Uncategorized'}`,'muted'));
       const origin = origins.get(item.id);
       if (origin && (origin.source_page || origin.source_section || safeSourceUrl(origin.source_url))) {
         const evidence = text('p', [Number.isSafeInteger(origin.source_page) && origin.source_page > 0 ? `Source page ${origin.source_page}` : '',typeof origin.source_section === 'string' ? origin.source_section : ''].filter(Boolean).join(' · '),'muted');
@@ -199,13 +204,8 @@
   function renderResults() {
     const target = $('recommendation-results');
     target.replaceChildren();
-    function money(value, currency) {
-      if (!Number.isFinite(value) || currency == null) return null;
-      try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: String(currency).toUpperCase() }).format(value); }
-      catch { return null; }
-    }
     const { profile, mood, craving, learned_preferences = [] } = app.context;
-    const budget = profile.budget ? `${profile.budget} ${profile.currency || 'USD'} per dish (no currency conversion).` : 'No budget saved.';
+    const budget = profile.budget ? `${money(Number(profile.budget), profile.currency || 'USD') || `${profile.budget} ${profile.currency || 'USD'}`} per dish (no currency conversion).` : 'No budget saved.';
     const sourceLabel = envelope.menu?.source === 'photo' ? 'Uploaded menu photo' : envelope.menu?.source === 'manual' ? 'Manually entered menu' : envelope.menu?.source === 'website' ? 'Website menu' : 'No menu';
     const context = $('recommendation-context');
     const source = text('p', `${sourceLabel} · ${envelope.menu?.reviewed ? 'Reviewed menu' : 'Review required'}`, 'recommendation-context-source');
