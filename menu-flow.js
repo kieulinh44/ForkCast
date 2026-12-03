@@ -31,7 +31,15 @@
   const picks = document.createElement('div');
   picks.id = 'menu-recommendations';
   picks.hidden = true;
-  picks.innerHTML = '<div class="panel"><span class="outline-label">FROM YOUR REVIEWED MENU</span><h2>Your next order</h2><section id="recommendation-context" aria-label="Saved recommendation context"></section><div id="recommendation-source" class="menu-source" hidden></div><p id="recommendation-status" role="status" aria-live="polite"></p><div id="recommendation-loading" class="workflow-progress" hidden><div class="workflow-progress-heading"><label id="recommendation-progress-label" for="recommendation-progress">Generating recommendations</label><span id="recommendation-progress-count"></span></div><progress id="recommendation-progress" max="3" value="0" aria-describedby="recommendation-progress-note recommendation-elapsed"></progress><p id="recommendation-progress-note">Checking your saved menu.</p><p class="progress-basis">Progress follows completed steps, not AI thinking time.</p><p id="recommendation-elapsed" aria-live="off">Elapsed: 0 seconds</p></div><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div><div id="recommendation-results"></div>';
+  picks.innerHTML = `<div class="panel recommendation-setup">
+    <section id="recommendation-context" aria-label="Saved recommendation context"></section>
+    <div id="recommendation-source" class="menu-source" hidden></div>
+    <div class="recommendation-actions"><button id="generate-recommendations" class="primary" type="button" disabled>Generate recommendations</button></div>
+    <p id="recommendation-status" role="status" aria-live="polite"></p>
+    <div id="recommendation-loading" class="workflow-progress" hidden><div class="workflow-progress-heading"><label id="recommendation-progress-label" for="recommendation-progress">Generating recommendations</label><span id="recommendation-progress-count"></span></div><progress id="recommendation-progress" max="3" value="0" aria-describedby="recommendation-progress-note recommendation-elapsed"></progress><p id="recommendation-progress-note">Checking your saved menu.</p><p class="progress-basis">Progress follows completed steps, not AI thinking time.</p><p id="recommendation-elapsed" aria-live="off">Elapsed: 0 seconds</p></div>
+    </div><h2 id="recommendation-results-title" tabindex="-1" hidden>Recommended for you</h2>
+    <p id="recommendation-safety" class="safety" hidden>Check ingredients, cross-contact and dietary or religious needs with staff; recommendations do not verify safety or compliance.</p>
+    <div id="recommendation-results"></div>`;
   $('legacy-picks').after(picks);
   function text(tag, value, className) { const el = document.createElement(tag); el.textContent = value; if (className) el.className = className; return el; }
   function safeSourceUrl(value) {
@@ -209,6 +217,19 @@
     if (!items.length || items.length > 500 || items.some(x => !x.name || (x.price !== null && (!Number.isFinite(x.price) || x.price < 0)))) throw new Error('Add 1–500 named dishes with valid nonnegative prices, or leave unknown prices blank.');
     return { restaurant_name: $('restaurant-name').value.trim(), currency: $('menu-currency').value || null, items };
   }
+  const sharedRecommendationNotices = new Set([
+    'Confirm ingredients and cross-contact with restaurant staff before ordering; menu text does not establish allergy safety.',
+    'Common conflict checks are incomplete. Missing ingredients, free-text restrictions, and religious compliance remain unverified; confirm with staff.'
+  ]);
+  function matchReasons(item) {
+    const prefix = `Menu evidence: “${item.evidence}”.`;
+    const reason = item.reason.startsWith(prefix) ? item.reason.slice(prefix.length).trim() : item.reason;
+    const ranked = 'Ranked for your ';
+    const reasons = reason.startsWith(ranked) ? reason.slice(ranked.length).replace(/\.$/, '').split(', ') : [reason || 'Selected from your reviewed menu'];
+    const list = text('ul', '', 'match-reasons');
+    for (const value of reasons) list.append(text('li', value.charAt(0).toUpperCase() + value.slice(1)));
+    return list;
+  }
   function renderResults() {
     const target = $('recommendation-results');
     target.replaceChildren();
@@ -225,28 +246,54 @@
       field.append(text('dt', label), text('dd', value));
       details.append(field);
     }
-    context.replaceChildren(text('h3', envelope.menu?.restaurant_name || 'Restaurant name not provided'), source, details, text('p', 'Saved preferences are not a safety guarantee. Confirm ingredients and allergy requirements with staff.', 'recommendation-context-caution'));
+    const preferences = text('details', '', 'recommendation-preferences');
+    preferences.id = 'recommendation-preferences';
+    preferences.open = $('recommendation-preferences')?.open || false;
+    preferences.append(text('summary', 'Preferences and budget'), details);
+    context.replaceChildren(text('h3', envelope.menu?.restaurant_name || 'Restaurant name not provided'), source, preferences);
     renderSource($('recommendation-source'), envelope.menu);
     const recs = dirty ? null : envelope.recommendations;
+    $('recommendation-results-title').hidden = !recs;
+    $('recommendation-results-title').textContent = recs?.items.length ? 'Recommended for you' : 'No matching dishes';
+    $('recommendation-safety').hidden = !recs?.items.length;
     if (dirty) $('recommendation-status').textContent = 'Unsaved menu changes. Save reviewed menu, then regenerate.';
     $('generate-recommendations').textContent = recs ? 'Regenerate recommendations' : 'Generate recommendations';
     if (!recs) {
-      if (!dirty && !envelope.context_changed) $('recommendation-status').textContent = envelope.menu?.reviewed ? 'Ready. Generate recommendations explicitly from this saved reviewed menu.' : 'Save a reviewed menu before generating recommendations. Add a photo or enter dishes manually.';
+      if (!dirty && !envelope.context_changed) $('recommendation-status').textContent = envelope.menu?.reviewed ? 'Ready to find your next dish.' : 'Save a reviewed menu before generating recommendations. Add a photo or enter dishes manually.';
       return;
     }
-    $('recommendation-status').textContent = recs.message || (recs.items.length ? 'Suggestions from your reviewed menu. Always confirm details with staff.' : 'No matching dishes. Review exclusions or change your menu and preferences.');
+    $('recommendation-status').textContent = recs.message || (recs.items.length ? `${recs.items.length} ${recs.items.length === 1 ? 'suggestion' : 'suggestions'} from your reviewed menu.` : 'No matching dishes. Review exclusions or change your menu and preferences.');
     if (recs.catalog_counts) {
       const counts = recs.catalog_counts;
-      if ([counts.total,counts.eligible,counts.shortlisted].every(value => Number.isSafeInteger(value) && value >= 0) && counts.shortlisted <= counts.eligible && counts.eligible <= counts.total) target.append(text('p', `Full catalog: ${counts.total} dishes screened · ${counts.eligible} eligible · ${counts.shortlisted} sent to the AI shortlist.`, 'safety'));
+      if ([counts.total,counts.eligible,counts.shortlisted].every(value => Number.isSafeInteger(value) && value >= 0) && counts.shortlisted <= counts.eligible && counts.eligible <= counts.total) {
+        const screening = text('details', '', 'recommendation-meta');
+        screening.append(text('summary', 'Menu screening details'), text('p', `Full catalog: ${counts.total} dishes screened · ${counts.eligible} eligible · ${counts.shortlisted} sent to the AI shortlist.`, 'safety'));
+        target.append(screening);
+      }
     }
     recs.items.slice(0,3).forEach(item => {
       const card = text('article', '', 'panel recommendation-card');
       const formatted = money(item.price, item.currency);
       const price = item.price === null ? 'Price unknown' : (formatted || `${item.price} ${item.currency || '(currency unknown)'}`);
-      card.append(text('span','MENU DISH','outline-label'), text('h2',item.name), text('p',item.description), text('p',price,'dish-price'), text('p', item.budget_status === 'within_budget' ? 'Within saved budget' : item.budget_status === 'not_set' ? 'No budget set' : 'Budget cannot be verified', 'row-tag'), text('p',item.reason), text('blockquote',item.evidence));
+      const heading = text('div', '', 'recommendation-card-heading');
+      heading.append(text('h2',item.name), text('p',price,'dish-price'));
+      card.append(heading);
+      if (item.description) card.append(text('p',item.description,'recommendation-description'));
+      card.append(text('p', item.budget_status === 'within_budget' ? 'Within saved budget' : item.budget_status === 'not_set' ? 'No budget set' : 'Budget cannot be verified', 'row-tag'));
+      const why = text('section', '', 'recommendation-why');
+      why.append(text('h3', 'Why this fits'), matchReasons(item));
+      card.append(why);
       const priceNote = envelope.menu.items.find(dish => dish.id === item.item_id).price_note;
-      if (priceNote) card.append(text('p', `Listed price note: ${priceNote}`, 'muted'));
-      for (const caution of item.cautions) card.append(text('p',caution,'safety'));
+      const menuDetails = text('details', '', 'recommendation-menu-details');
+      menuDetails.append(text('summary', 'Menu details'));
+      if (item.evidence !== item.description && item.evidence !== item.name) menuDetails.append(text('blockquote',item.evidence));
+      if (priceNote) menuDetails.append(text('p', `Menu note: ${priceNote}`, 'muted'));
+      for (const caution of new Set(item.cautions)) {
+        if (sharedRecommendationNotices.has(caution) || caution === `Menu price note: ${priceNote}` || caution === `Listed price note: ${priceNote}`) continue;
+        const budgetOrPrice = caution.startsWith('Budget cannot be verified:') || caution === 'Listed price is unknown; confirm with staff.' || caution === 'Menu currency is unknown; confirm with staff.';
+        (budgetOrPrice ? menuDetails : card).append(text('p',caution,'safety'));
+      }
+      if (menuDetails.children.length > 1) card.append(menuDetails);
       if (app.health?.features?.preference_learning === true) {
         const ordered = text('button', 'I ordered this', 'secondary');
         ordered.type = 'button'; ordered.dataset.personalizationControl = '';
@@ -259,8 +306,8 @@
       }
       target.append(card);
     });
-    if (recs.excluded.length) { const box = text('section','','panel'); box.append(text('h2','Not suggested')); recs.excluded.forEach(x => box.append(text('p', `${x.name}: ${x.reason}`))); target.append(box); }
-    for (const warning of recs.warnings) target.append(text('p',warning,'safety'));
+    if (recs.excluded.length) { const box = text('details','','recommendation-meta'); box.append(text('summary',`Not suggested (${recs.excluded.length})`)); recs.excluded.forEach(x => box.append(text('p', `${x.name}: ${x.reason}`))); target.append(box); }
+    for (const warning of new Set(recs.warnings)) if (!sharedRecommendationNotices.has(warning)) target.append(text('p',warning,'safety recommendation-meta'));
   }
   function validateEnvelope(value) {
     const string = x => typeof x === 'string';
@@ -358,7 +405,7 @@
     clearInterval(recommendationProgress.timer);
     if (complete) {
       recommendationProgress.timer = null;
-      paintProgress('recommendation', 3, 3, 'Generating recommendations', 'Your recommendations are ready.', 'complete');
+      paintProgress('recommendation', 3, 3, 'Recommendations ready', 'Your recommendations are ready.', 'complete');
       return;
     }
     recommendationProgress = null;
@@ -401,6 +448,11 @@
     } catch (error) { if (version === epoch) { message(error.message); if (reviewing) menuActionStatus(error.message); $('recommendation-status').textContent = error.message; } }
     finally { stopRecommendationProgress(version, completed && version === epoch); }
     update();
+    if (ranking && completed && version === epoch && location.hash === '#picks') {
+      const heading = $('recommendation-results-title');
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:'start'});
+    }
   }
   async function preparePhoto(file) {
     if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error('Choose a JPEG, PNG, or WebP image up to 10 MB.');

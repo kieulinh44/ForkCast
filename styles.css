@@ -867,3 +867,42 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); }
 @media (max-width: 640px) {
   #mood-form .form-footer .primary { width: 100%; }
 }
+
+/* Recommendations: compact setup, progressive detail, and comparable dish cards. */
+#view-picks .recommendation-setup { padding: 20px; margin-bottom: 20px; }
+#view-picks #recommendation-context { margin: 0; }
+#view-picks #recommendation-context h3 { font-size: 22px; margin-bottom: 4px; }
+#view-picks .recommendation-context-source { margin-bottom: 12px; font-size: 13px; }
+#view-picks .recommendation-preferences > summary,
+#view-picks .recommendation-menu-details > summary,
+#view-picks .recommendation-meta > summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-size: 14px; font-weight: 600; }
+#view-picks .recommendation-preferences[open] .recommendation-context-details { margin: 8px 0 16px; }
+#view-picks .recommendation-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+#view-picks #recommendation-status { margin: 4px 0 0; padding: 6px 0 0; }
+#view-picks #recommendation-results-title { font-size: 28px; margin: 0 0 8px; scroll-margin-top: 16px; }
+#view-picks #recommendation-safety { margin: 0 0 16px; font-size: 13px; }
+#view-picks #recommendation-loading[data-state="complete"] { padding: 10px 14px; margin-top: 12px; }
+#view-picks #recommendation-loading[data-state="complete"] .progress-basis,
+#view-picks #recommendation-loading[data-state="complete"] #recommendation-progress-note { display: none; }
+#view-picks #recommendation-loading[data-state="complete"] #recommendation-elapsed { margin-top: 4px; font-size: 12px; }
+#recommendation-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+#recommendation-results .recommendation-card { margin: 0; padding: 20px; min-width: 0; border-top-width: 2px; }
+#recommendation-results .recommendation-card-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+#recommendation-results .recommendation-card h2 { font-size: 24px; margin: 0; letter-spacing: -.5px; flex: 1 1 150px; }
+#recommendation-results .dish-price { font-size: 18px; margin: 0; }
+#recommendation-results .recommendation-description { font-size: 16px; line-height: 1.5; margin: 0 0 12px; }
+#recommendation-results .recommendation-card .row-tag { margin: 0 0 14px; }
+#recommendation-results .recommendation-why h3 { font: 600 14px var(--font-body); margin: 0 0 6px; letter-spacing: 0; }
+#recommendation-results .match-reasons { margin: 0 0 12px; padding-left: 19px; font-size: 14px; }
+#recommendation-results .match-reasons li { margin: 4px 0; }
+#recommendation-results .recommendation-card .secondary { margin-top: 12px; }
+#recommendation-results .recommendation-meta { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+#recommendation-results .recommendation-menu-details { border-top: 1px solid var(--line); }
+@media (min-width: 641px) and (max-width: 1000px) {
+  #recommendation-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  #view-picks .recommendation-setup { padding: 16px; }
+  #view-picks .recommendation-actions .primary { width: 100%; }
+  #recommendation-results { grid-template-columns: minmax(0, 1fr); }
+}

@@ -29,6 +29,8 @@ async function setup(page, options = {}) {
   await page.goto('http://context.forkcast.test/#picks');
   if (menu.reviewed) await expect(page.locator('#generate-recommendations')).toBeEnabled();
   else { await expect(page.locator('#recommendation-context')).toContainText('Review required'); await expect(page.locator('#generate-recommendations')).toBeDisabled(); }
+  // Context-specific checks inspect the optional expanded preference summary.
+  await page.locator('#recommendation-preferences > summary').click();
   return api;
 }
 for (const width of [320, 390, 768, 1440]) {
@@ -318,7 +320,8 @@ test('saved recommendation context has a restaurant heading and readable labeled
   await expect(context).toContainText('Reviewed menu');
   for (const [label, expected] of [['Saved craving', 'Comforting'], ['Budget', '$15.00 per dish'], ['Favorites', 'Thai food, potatoes'], ['Dislikes', 'Bean sprouts'], ['Dietary needs', 'Not provided'], ['Allergies', 'Dairy'], ['Spice preference', 'Hot']]) await expect(value(page, label)).toContainText(expected);
   await expect(context).toContainText('no currency conversion');
-  await expect(context).toContainText('Confirm ingredients and allergy requirements with staff');
+  await expect(page.locator('#recommendation-safety')).toContainText('Check ingredients, cross-contact and dietary or religious needs with staff');
+  await expect(page.locator('#recommendation-safety')).toContainText('do not verify safety or compliance');
   expect(api.calls.every(call => call.method === 'GET')).toBe(true);
   expect(api.errors).toEqual([]);
 });
