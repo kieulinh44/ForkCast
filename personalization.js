@@ -22,8 +22,13 @@
   const status = el('p', '', 'muted full'); status.id = 'personalization-status'; status.setAttribute('role', 'status');
   form.after(status);
   const sourceLabel = el('label', 'Review source');
-  const source = el('select'); source.id = 'review-source'; source.append(new Option('Manual entry', 'manual'), new Option('From saved menu', 'menu')); sourceLabel.append(source); sourceLabel.hidden = true; form.prepend(sourceLabel);
+  const source = el('select'); source.id = 'review-source'; source.append(new Option('Manual entry', 'manual'), new Option('Choose restaurant & dish', 'menu')); sourceLabel.append(source); sourceLabel.hidden = true; form.prepend(sourceLabel);
   const itemLabel = el('label', 'Saved menu dish'); const itemSelect = el('select'); itemLabel.append(itemSelect); itemLabel.hidden = true; sourceLabel.after(itemLabel);
+  const restaurantPickerLabel = el('label', 'Choose restaurant');
+  const restaurantPicker = el('select'); restaurantPicker.id = 'review-restaurant'; restaurantPicker.setAttribute('aria-label', 'Choose restaurant'); restaurantPickerLabel.append(restaurantPicker); restaurantPickerLabel.hidden = true; sourceLabel.after(restaurantPickerLabel);
+  const dishSearchLabel = el('label', 'Find a dish');
+  const dishSearch = el('input'); dishSearch.type = 'search'; dishSearch.placeholder = 'Search dishes'; dishSearchLabel.append(dishSearch); dishSearchLabel.hidden = true; restaurantPickerLabel.after(dishSearchLabel);
+  let historicalSelection = null;
   const restaurantLabel = el('label', 'Restaurant name'); const restaurant = el('input'); restaurant.maxLength = 200; restaurantLabel.append(restaurant); restaurantLabel.hidden = true; itemLabel.after(restaurantLabel);
   const sourceContext = el('p', '', 'muted full'); restaurantLabel.after(sourceContext);
   const submit = form.querySelector('button[type=submit]');
@@ -36,9 +41,9 @@
   const cancel = button('Cancel edit', resetEditor); cancel.hidden = true; submit.before(cancel);
   const clearHistory = button('Clear meal history', async () => {
     if (!window.confirm('Delete all meal reviews and preferences derived from them? Your profile, craving, and menu stay saved. This cannot be undone.')) return;
-    if (await mutate('/api/feedback', 'DELETE', {})) { resetEditor(); preferenceEditor = null; renderPreferences(); }
+    if (await mutate('/api/feedback', 'DELETE', {})) { resetEditor(); preferenceEditor = null; document.getElementById('history-options').open = false; renderPreferences(); }
   });
-  clearHistory.hidden = true; list.before(clearHistory);
+  clearHistory.hidden = true; document.getElementById('history-options').append(clearHistory);
   let preferenceEditor = null;
   const learningPanel = el('div', undefined, 'panel personalization-panel'); learningPanel.hidden = true;
   const learningStatus = el('p', '', 'muted'); learningStatus.setAttribute('role', 'status'); learningStatus.id = 'learning-status';
@@ -63,7 +68,7 @@
         const review = persona.reviews.find(r => r.id === evidence.review_id);
         card.append(el('blockquote', evidence.quote));
         const link = el('a', `${review.dish} · ${review.restaurant_name || 'Restaurant not specified'} · ${review.origin === 'menu' ? 'Saved menu' : 'Manual entry'}`);
-        link.href = '#feedback'; link.addEventListener('click', () => { requestAnimationFrame(() => { const row = document.getElementById(`review-${review.id}`); if (row) { row.tabIndex = -1; row.focus(); } }); }); card.append(link);
+        link.href = '#feedback'; link.addEventListener('click', () => { requestAnimationFrame(() => app.revealMealReview(review.id)); }); card.append(link);
       }
       if (pref.status === 'suggested') card.append(button('Confirm preference', () => mutate(`/api/personalization/preferences/${encodeURIComponent(pref.id)}`, 'PATCH', { term: pref.term, polarity: pref.polarity, status: 'confirmed' })));
       card.append(button('Edit preference', () => {
@@ -98,19 +103,51 @@
   form.addEventListener('change', captureBase);
   document.getElementById('remove-meal-photo').addEventListener('click', () => { if (enabled) { captureBase(); photoRemoved = true; retainedPhoto = ''; } });
   function resetEditor() {
-    editing = null; linked = null; reviewBase = null; retainedPhoto = ''; photoRemoved = false;
+    editing = null; linked = null; historicalSelection = null; reviewBase = null; retainedPhoto = ''; photoRemoved = false;
     form.reset(); app.resetMealPhoto(); source.disabled = app.busy; itemSelect.disabled = app.busy; form.elements.dish.readOnly = false; restaurant.readOnly = false;
     itemLabel.hidden = true; sourceContext.textContent = ''; cancel.hidden = true; submit.textContent = 'Save meal feedback →';
+    restaurantPickerLabel.hidden = true; dishSearchLabel.hidden = true; dishSearch.value = ''; restaurantLabel.hidden = !enabled;
+  }
+  function restaurantGroups() {
+    const groups = new Map();
+    if (menu?.reviewed) groups.set('current', {name:menu.restaurant_name || 'Restaurant name not provided', current:true, items:menu.items});
+    for (const review of persona?.reviews || []) {
+      const key = `history:${review.restaurant_name}`;
+      if (!groups.has(key)) groups.set(key, {name:review.restaurant_name || 'Restaurant not specified', current:false, items:[]});
+      const group = groups.get(key);
+      if (!group.items.some(item => item.name === review.dish)) group.items.push({id:`history:${review.id}`, name:review.dish, review});
+    }
+    return groups;
+  }
+  function populateDishes() {
+    const value = itemSelect.value;
+    itemSelect.replaceChildren(new Option('Choose a saved dish', ''));
+    const group = restaurantGroups().get(restaurantPicker.value);
+    const query = dishSearch.value.trim().toLocaleLowerCase();
+    for (const item of group?.items || []) if (item.id === value || item.name.toLocaleLowerCase().includes(query)) itemSelect.add(new Option(item.name, item.id));
+    if ([...itemSelect.options].some(option => option.value === value)) itemSelect.value = value;
+  }
+  function populateRestaurants() {
+    const previous = restaurantPicker.value;
+    const groups = restaurantGroups();
+    restaurantPicker.replaceChildren(new Option('Choose a restaurant', ''));
+    for (const [key, group] of groups) restaurantPicker.add(new Option(`${group.name} · ${group.current ? 'Current menu' : 'Past meals'}`, key));
+    restaurantPicker.value = groups.has(previous) ? previous : groups.has('current') ? 'current' : '';
+    populateDishes();
   }
   function selectItem() {
-    const item = menu?.reviewed === true && menu.items.find(x => x.id === itemSelect.value);
-    linked = item ? { item_id: item.id, menu_revision: menuRevision } : null;
-    form.elements.dish.readOnly = source.value === 'menu'; restaurant.readOnly = source.value === 'menu';
-    if (item) { form.elements.dish.value = item.name; restaurant.value = menu.restaurant_name || ''; sourceContext.textContent = `From saved menu · ${menu.source || 'Reviewed source'} · Menu revision ${menuRevision}`; }
-    else if (source.value === 'menu') { form.elements.dish.value = ''; restaurant.value = ''; sourceContext.textContent = 'Choose a dish from a current reviewed menu.'; }
+    const group = restaurantGroups().get(restaurantPicker.value);
+    const item = source.value === 'menu' && group?.items.find(x => x.id === itemSelect.value);
+    linked = item && group.current ? { item_id: item.id, menu_revision: menuRevision } : null;
+    historicalSelection = item && !group.current ? item.review.id : null;
+    form.elements.dish.readOnly = source.value === 'menu' && group?.current === true; restaurant.readOnly = form.elements.dish.readOnly;
+    if (item) { form.elements.dish.value = item.name; restaurant.value = group.current ? menu.restaurant_name || '' : item.review.restaurant_name; sourceContext.textContent = group.current ? 'From your current reviewed menu.' : 'Copied from a past meal as a new manual review. Menu details may have changed.'; }
+    else if (source.value === 'menu') { form.elements.dish.value = ''; restaurant.value = ''; sourceContext.textContent = 'Choose a restaurant and dish.'; }
     else sourceContext.textContent = '';
   }
-  source.addEventListener('change', () => { if (!editing) { captureBase(); itemLabel.hidden = source.value !== 'menu'; if (source.value === 'manual') linked = null; selectItem(); } });
+  source.addEventListener('change', () => { if (!editing && !app.busy) { captureBase(); itemLabel.hidden = restaurantPickerLabel.hidden = dishSearchLabel.hidden = source.value !== 'menu'; restaurantLabel.hidden = source.value === 'menu'; if (source.value === 'manual') { linked = null; historicalSelection = null; } else populateRestaurants(); selectItem(); } });
+  restaurantPicker.addEventListener('change', () => { if (app.busy || editing) return; captureBase(); linked = null; historicalSelection = null; itemSelect.value = ''; dishSearch.value = ''; populateDishes(); selectItem(); });
+  dishSearch.addEventListener('input', () => { if (!app.busy) populateDishes(); });
   itemSelect.addEventListener('change', () => { captureBase(); selectItem(); });
   async function refreshMenu() {
     const version = epoch, sequence = ++menuSequence;
@@ -120,9 +157,8 @@
       if (!Number.isSafeInteger(value.menu_revision) || value.menu_revision < 0 || (value.menu !== null && (!value.menu || !Array.isArray(value.menu.items) || value.menu.items.length > 500 || value.menu.items.some(x => !x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string')))) throw Error('The server returned invalid saved menu data.');
       menu = value.menu; menuRevision = value.menu_revision;
       // Never change an already selected review's source or base version in the background.
-      if (linked || editing) return;
-      itemSelect.replaceChildren(new Option('Choose a saved dish', ''));
-      if (menu?.reviewed) for (const item of menu.items) itemSelect.add(new Option(item.name, item.id));
+      if (linked || historicalSelection || editing) return;
+      populateRestaurants();
     } catch (error) { if (version === epoch && sequence === menuSequence) sourceContext.textContent = error.message; }
   }
   function editReview(review) {
@@ -130,6 +166,7 @@
     resetEditor(); editing = { ...review }; reviewBase = versions(); retainedPhoto = review.photo || '';
     form.elements.dish.value = review.dish; form.elements.rating.value = String(review.rating); form.elements.notes.value = review.notes; restaurant.value = review.restaurant_name;
     source.value = review.origin === 'menu' ? 'menu' : 'manual'; source.disabled = true; itemLabel.hidden = true;
+    restaurantPickerLabel.hidden = true; dishSearchLabel.hidden = true; restaurantLabel.hidden = false;
     form.elements.dish.readOnly = review.origin === 'menu'; restaurant.readOnly = review.origin === 'menu';
     sourceContext.textContent = 'Saving changes updates the tastes learned from this review. Deleting it removes those tastes.';
     if (retainedPhoto && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(retainedPhoto)) { const preview = document.getElementById('meal-photo-preview'); preview.src = retainedPhoto; preview.hidden = false; document.getElementById('remove-meal-photo').hidden = false; }
@@ -172,20 +209,20 @@
     } finally { clearTimeout(timer); controllers.delete(controller); }
   }
   function renderReviews() {
-    list.replaceChildren();
-    if (!persona?.reviews.length) list.append(el('p', 'No meal notes yet. Your first review starts the story.', 'muted'));
-    for (const review of persona?.reviews || []) {
+    app.renderMealHistory([...(persona?.reviews || [])].sort((a, b) => b.created_at - a.created_at), review => {
       const row = el('article', undefined, 'feedback-entry'); row.id = `review-${review.id}`;
-      row.append(el('strong', review.dish), el('small', `${review.rating} / 5 · ${review.restaurant_name || 'Restaurant not specified'} · ${review.origin === 'menu' ? 'From saved menu' : 'Manual entry'}`), el('p', review.notes));
+      row.append(el('strong', review.dish), el('small', `${review.rating} / 5 · ${review.restaurant_name || 'Restaurant not specified'}`));
+      if (review.notes) { const notes = el('details', undefined, 'meal-note-details'); notes.append(el('summary', 'Read notes'), el('p', review.notes)); row.append(notes); }
       if (typeof review.photo === 'string' && review.photo.length <= 700000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(review.photo)) {
         const img = el('img', undefined, 'review-photo'); img.src = review.photo; img.alt = `Meal photo for ${review.dish}`; img.loading = 'lazy'; row.append(img);
       }
-      list.append(row);
-      row.append(button('Edit review', () => editReview(review)), button('Delete review', async () => {
+      const actions = el('div', undefined, 'meal-row-actions');
+      actions.append(button('Edit review', () => editReview(review)), button('Delete review', async () => {
         if (!window.confirm('Delete this review and preferences derived from it? This cannot be undone.')) return;
         if (await mutate(`/api/feedback/${encodeURIComponent(review.id)}`, 'DELETE', {})) { if (editing?.id === review.id) resetEditor(); }
       }));
-    }
+      row.append(actions); return row;
+    });
   }
   async function refresh() {
     if (!enabled) return;
@@ -233,6 +270,7 @@
           const savedReview = method === 'POST'
             ? next.reviews.find(review => !previousReviewIds.has(review.id))
             : next.reviews.find(review => review.id === decodeURIComponent(path.split('/').at(-1)));
+          if (savedReview) { app.resetMealHistoryView(); renderReviews(); }
           resetEditor(); pendingLearning = null; retryLearning.hidden = true;
           if (savedReview?.notes.trim()) {
             status.textContent = learningStatus.textContent = 'Review saved. Updating preferences…';
@@ -270,8 +308,8 @@
     if (app.mealPhoto) fields.photo = app.mealPhoto;
     else if (editing && retainedPhoto && !photoRemoved) fields.photo = retainedPhoto;
     if (!editing && source.value === 'menu') {
-      if (!linked) { status.textContent = 'Choose a current saved menu dish first.'; return; }
-      Object.assign(fields, linked);
+      if (!linked && !historicalSelection) { status.textContent = 'Choose a restaurant and dish first.'; return; }
+      if (linked) Object.assign(fields, linked);
     }
     if (editing?.origin === 'menu') { fields.dish = editing.dish; fields.restaurant_name = editing.restaurant_name; }
     await mutate(editing ? `/api/feedback/${encodeURIComponent(editing.id)}` : '/api/feedback', editing ? 'PATCH' : 'POST', fields, reviewBase, { learnReview: true });
@@ -291,6 +329,8 @@
     if (!detail || detail.menu_revision !== menuRevision || !menu?.reviewed || !menu.items.some(x => x.id === detail.item_id)) { status.textContent = 'This dish selection expired. Refresh the menu and choose a current dish, or use Manual entry.'; return; }
     if (reviewBase && !window.confirm('Replace this unsaved meal note?')) return;
     resetEditor(); source.value = 'menu'; itemLabel.hidden = false;
+    restaurantPickerLabel.hidden = false; dishSearchLabel.hidden = false; restaurantLabel.hidden = true;
+    populateRestaurants(); restaurantPicker.value = 'current'; dishSearch.value = '';
     itemSelect.replaceChildren(new Option('Choose a saved dish', '')); for (const item of menu.items) itemSelect.add(new Option(item.name, item.id));
     itemSelect.value = detail.item_id; captureBase(); selectItem(); form.elements.rating.focus();
   });
@@ -299,6 +339,7 @@
     controllers.forEach(c => c.abort()); controllers.clear();
     menu = null; menuRevision = null; preferenceEditor = null; pendingLearning = null; retryLearning.hidden = true;
     persona = { state_revision: app.revision, personalization_revision: 0, reviews: [], preferences: [] };
+    app.resetMealHistoryView(); document.getElementById('history-options').open = false;
     resetEditor(); itemSelect.replaceChildren(new Option('Choose a saved dish', ''));
     renderReviews(); renderPreferences(); status.textContent = ''; learningStatus.textContent = '';
   });
@@ -314,7 +355,7 @@
         if (version !== epoch) return;
         if (next.state_revision !== app.revision) throw Error('Data changed in another tab. Reload before saving; your input is still here.');
         persona = next; enabled = true; sourceLabel.hidden = false; restaurantLabel.hidden = false;
-        clearHistory.hidden = false;
+        clearHistory.hidden = false; document.getElementById('history-options').hidden = false;
         learningPanel.hidden = false; document.querySelector('#view-preferences .empty-state').hidden = true;
         renderReviews(); renderPreferences(); publishContext(); void refreshMenu();
       });

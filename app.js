@@ -107,27 +107,61 @@ function renderSummary() {
   const linkStatus = linksPersisted ? (menuUrls.length === 1 ? 'Link saved · not read' : `${menuUrls.length} links saved · not read`) : 'Links not saved · not read';
   document.getElementById('menu-status').textContent = hasPhoto ? 'Photo preview · not read' : (menuUrls.length ? linkStatus : 'Add a restaurant menu');
 }
+let historyPage = 0;
+let historyEntries = [];
+let historyRowBuilder = null;
+const historyPageSize = 5;
+function renderMealHistory(entries, buildRow) {
+  historyEntries = entries; historyRowBuilder = buildRow;
+  const list = document.getElementById('feedback-list');
+  const search = document.getElementById('history-search');
+  const restaurantFilter = document.getElementById('history-restaurant');
+  const selectedRestaurant = restaurantFilter.value;
+  restaurantFilter.replaceChildren(new Option('All restaurants', ''));
+  for (const name of new Set(entries.map(entry => entry.restaurant_name || ''))) restaurantFilter.add(new Option(name || 'Restaurant not specified', JSON.stringify(name)));
+  if ([...restaurantFilter.options].some(option => option.value === selectedRestaurant)) restaurantFilter.value = selectedRestaurant;
+  const query = search.value.trim().toLocaleLowerCase();
+  const filtered = entries.filter(entry => (!restaurantFilter.value || JSON.stringify(entry.restaurant_name || '') === restaurantFilter.value) && [entry.dish, entry.notes, entry.restaurant_name || ''].join(' ').toLocaleLowerCase().includes(query));
+  historyPage = Math.max(0, Math.min(historyPage, Math.ceil(filtered.length / historyPageSize) - 1));
+  const start = historyPage * historyPageSize;
+  const expanded = new Set([...list.querySelectorAll('article[id] details[open]')].map(details => details.closest('article').id));
+  list.replaceChildren();
+  for (const entry of filtered.slice(start, start + historyPageSize)) { const row = buildRow(entry); if (expanded.has(row.id)) { const details = row.querySelector('details'); if (details) details.open = true; } list.append(row); }
+  if (!filtered.length) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = entries.length ? 'No meals match your filters.' : 'No meal notes yet. Your first review starts the story.'; list.append(empty); }
+  document.getElementById('history-count').textContent = `${filtered.length} ${filtered.length === 1 ? 'meal' : 'meals'}`;
+  document.getElementById('history-pagination').hidden = filtered.length <= historyPageSize;
+  document.getElementById('history-previous').disabled = historyPage === 0;
+  document.getElementById('history-next').disabled = start + historyPageSize >= filtered.length;
+  document.getElementById('history-page').textContent = filtered.length ? `${start + 1}–${Math.min(start + historyPageSize, filtered.length)} of ${filtered.length}` : '';
+}
+function refreshMealHistoryView() { if (historyRowBuilder) renderMealHistory(historyEntries, historyRowBuilder); }
+for (const id of ['history-search', 'history-restaurant']) document.getElementById(id).addEventListener(id === 'history-search' ? 'input' : 'change', () => { historyPage = 0; refreshMealHistoryView(); });
+document.getElementById('history-previous').addEventListener('click', () => { historyPage--; refreshMealHistoryView(); });
+document.getElementById('history-next').addEventListener('click', () => { historyPage++; refreshMealHistoryView(); });
+function resetMealHistoryView() {
+  historyPage = 0; document.getElementById('history-search').value = ''; document.getElementById('history-restaurant').value = '';
+}
+function revealMealReview(id) {
+  const index = historyEntries.findIndex(review => review.id === id);
+  if (index < 0) return;
+  resetMealHistoryView(); historyPage = Math.floor(index / historyPageSize); refreshMealHistoryView();
+  const row = document.getElementById(`review-${id}`);
+  if (row) { const details = row.querySelector('details'); if (details) details.open = true; row.tabIndex = -1; row.focus(); }
+}
 function renderFeedback() {
   if (window.ForkCastPersonalization?.enabled) return window.ForkCastPersonalization.renderReviews();
-  const list = document.getElementById('feedback-list');
-  list.replaceChildren();
   const entries = draft.feedback.filter(entry => entry && typeof entry.dish === 'string' && typeof entry.notes === 'string' && Number.isInteger(entry.rating) && entry.rating >= 1 && entry.rating <= 5);
-  if (!entries.length) {
-    const empty = document.createElement('p');
-    empty.className = 'muted';
-    empty.textContent = 'No meal notes yet. Your first review starts the story.';
-    list.append(empty);
-  }
-  entries.forEach(entry => {
+  renderMealHistory(entries, entry => {
     const article = document.createElement('article');
     article.className = 'feedback-entry';
     const name = document.createElement('strong');
     name.textContent = entry.dish;
     const rating = document.createElement('small');
-    rating.textContent = `${entry.rating} / 5 · Saved ${storageDescription()}`;
+    rating.textContent = `${entry.rating} / 5`;
     const notes = document.createElement('p');
     notes.textContent = entry.notes;
-    article.append(name, rating, notes);
+    article.append(name, rating);
+    if (entry.notes) { const details = document.createElement('details'); details.className = 'meal-note-details'; const summary = document.createElement('summary'); summary.textContent = 'Read notes'; details.append(summary, notes); article.append(details); }
     if (typeof entry.photo === 'string' && entry.photo.length <= 700000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.photo)) {
       const photo = document.createElement('img');
       photo.className = 'review-photo';
@@ -136,7 +170,7 @@ function renderFeedback() {
       photo.loading = 'lazy';
       article.append(photo);
     }
-    list.append(article);
+    return article;
   });
 }
 function restoreForms() {
@@ -400,7 +434,7 @@ function resetMealPhoto(message = '') {
   const preview = document.getElementById('meal-photo-preview');
   preview.hidden = true;
   preview.removeAttribute('src');
-  document.getElementById('meal-camera').value = '';
+
   document.getElementById('meal-gallery').value = '';
   document.getElementById('remove-meal-photo').hidden = true;
   document.getElementById('meal-photo-message').textContent = message;
@@ -456,7 +490,7 @@ async function selectMealPhoto(event) {
     }
   }
 }
-document.getElementById('meal-camera').addEventListener('change', selectMealPhoto);
+
 document.getElementById('meal-gallery').addEventListener('change', selectMealPhoto);
 document.getElementById('remove-meal-photo').addEventListener('click', () => {
   resetMealPhoto('Photo removed. You can save the review without a photo.');
@@ -493,14 +527,13 @@ function updateStorageLabels() {
   document.querySelector('.journey-row[data-view="picks"] .row-tag').textContent = 'Reviewed menu required';
   document.getElementById('clear-data').textContent = 'Clear saved data';
   const learning = serverClient.health?.features?.preference_learning === true;
-  document.querySelector('#feedback-form .form-footer p').textContent = `Review and resized meal photo save to this server for ${workspaceLabel()}. ` + (learning ? 'Saving also updates learned tastes automatically. Eligible notes go to class AI over unencrypted HTTP; use sample notes, not private health details. Photos are not sent for learning.' : 'Preference learning is not connected.');
+  document.querySelector('#feedback-form .form-footer p').textContent = learning ? 'Saving automatically updates your tastes. Use sample notes only: notes are analyzed over unencrypted HTTP.' : 'Your review is saved without AI analysis.';
   if (learning) {
-    document.querySelector('#view-feedback .lede').textContent = 'Rate your dish and describe what you liked or disliked. Saving updates your learned tastes automatically for future recommendations. Your taste profile stays separate.';
+    document.querySelector('#view-feedback .lede').textContent = 'Rate your meal and note what you liked or disliked. Reviews personalize future suggestions.';
     document.querySelector('#view-preferences .lede').textContent = 'Your meal reviews update these tastes automatically. Check the evidence, edit anything that doesn’t fit, or remove a taste.';
     document.querySelector('#view-preferences .info-row p').textContent = 'You can edit or remove learned tastes. They never override explicit allergies, dietary restrictions, or religious requirements, and never change your taste profile.';
   }
-  document.getElementById('meal-photo-help').textContent = 'One JPEG, PNG, or WebP photo up to 10 MB. The app resizes it before saving with your review to the server. Original photo metadata is not retained. Meal photos are not sent to an AI service.';
-  document.querySelector('#view-feedback .section-heading .muted').textContent = `Saved for ${workspaceLabel()}`;
+
   document.querySelector('#storage-banner p').textContent = `It has not been sent to the server. Importing it will replace the saved data for ${workspaceLabel()}.`;
   document.getElementById('menu-link-help').textContent = 'Upload menu reads the current link. Save menu link only bookmarks it.';
 }
@@ -566,6 +599,7 @@ document.getElementById('refresh-status').addEventListener('click', async event 
   finally { button.disabled = false; renderSystemStatus(); }
 });
 window.ForkCastApp = {
+  renderMealHistory, resetMealHistoryView, revealMealReview,
   get health() { return serverClient.health; },
   get mealPhoto() { return mealPhoto; },
   get mealPhotoProcessing() { return mealPhotoProcessing; },

@@ -1,9 +1,9 @@
 const { test, expect } = require('@playwright/test');
 test('meal photos are optional and persist with reviews after reload', async ({ page }) => {
   await page.goto('/#feedback');
-  await expect(page.getByLabel('Take a photo', { exact: true })).toHaveAttribute('capture', 'environment');
+  await expect(page.locator('#view-feedback input[type=file]')).toHaveCount(1);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
-  await page.getByLabel('Choose from gallery', { exact: true }).setInputFiles({ name: 'meal.png', mimeType: 'image/png', buffer: png });
+  await page.getByLabel('Upload meal photo', { exact: true }).setInputFiles({ name: 'meal.png', mimeType: 'image/png', buffer: png });
   await expect(page.locator('#meal-photo-preview')).toBeVisible();
   await page.getByLabel('Dish name').fill('Noodle bowl');
   await page.getByLabel('Your rating').selectOption('5');
@@ -36,9 +36,9 @@ test('dashboard is accessible and responsive', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('meal photo validation, removal, camera selection, and storage failure preserve the review', async ({ page }) => {
+test('meal photo validation, removal, single upload, and storage failure preserve the review', async ({ page }) => {
   await page.goto('/#feedback');
-  const gallery = page.getByLabel('Choose from gallery', { exact: true });
+  const gallery = page.getByLabel('Upload meal photo', { exact: true });
   await gallery.setInputFiles({ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('bad') });
   await expect(page.locator('#meal-photo-message')).toContainText('JPEG, PNG, or WebP');
   await gallery.setInputFiles({ name: 'large.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
@@ -50,7 +50,7 @@ test('meal photo validation, removal, camera selection, and storage failure pres
   await expect(page.locator('#meal-photo-preview')).toBeVisible();
   await page.getByRole('button', { name: 'Remove meal photo' }).click();
   await expect(page.locator('#meal-photo-preview')).toBeHidden();
-  await page.getByLabel('Take a photo', { exact: true }).setInputFiles({ name: 'camera.jpg', mimeType: 'image/png', buffer: png });
+  await page.getByLabel('Upload meal photo', { exact: true }).setInputFiles({ name: 'camera.jpg', mimeType: 'image/png', buffer: png });
   await expect(page.locator('#meal-photo-preview')).toBeVisible();
   await page.getByLabel('Dish name').fill('Keep my draft');
   await page.getByLabel('Your rating').selectOption('4');
@@ -71,7 +71,7 @@ test('large meal photos are resized and photo controls fit a mobile screen', asy
     canvas.getContext('2d').fillRect(0, 0, 2000, 1500);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  await page.getByLabel('Choose from gallery', { exact: true }).setInputFiles({ name: 'large-meal.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
+  await page.getByLabel('Upload meal photo', { exact: true }).setInputFiles({ name: 'large-meal.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
   await expect(page.locator('#meal-photo-preview')).toBeVisible();
   expect(await page.locator('#meal-photo-preview').evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([1280, 960]);
   await page.screenshot({ path: 'test-results/meal-feedback-desktop.png', fullPage: true });

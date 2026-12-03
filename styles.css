@@ -885,6 +885,35 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); }
   #mood-form .form-footer .primary, #profile-form .form-footer .primary { width: 100%; }
 }
 
+/* Meal history: compact review rows and read-only browsing controls. */
+#view-feedback .meal-history-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+#view-feedback .meal-history-heading h2 { margin-bottom: 4px; }
+#view-feedback .meal-history-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+#view-feedback .history-options { position: relative; margin-left: auto; }
+#view-feedback .history-options > summary { min-height: 44px; padding: 10px; cursor: pointer; font-size: 14px; }
+#view-feedback .history-options > button { margin: 4px 0; color: #96382c; }
+#view-feedback .history-options[open] > button { position: absolute; right: 0; top: 100%; width: max-content; max-width: calc(100vw - 48px); z-index: 5; background: var(--white); box-shadow: 0 6px 20px #0002; }
+#view-feedback #feedback-list { padding: 18px 22px; }
+#view-feedback .feedback-entry { padding: 14px 0; }
+#view-feedback .feedback-entry strong { font-size: 17px; }
+#view-feedback .meal-note-details > summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-size: 14px; }
+#view-feedback .meal-note-details p { padding: 0 0 12px; }
+#view-feedback .meal-row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+#view-feedback .meal-row-actions button { font-size: 12px; padding: 6px 12px; min-height: 44px; }
+#view-feedback .review-photo { width: 80px; height: 64px; margin: 6px 0; }
+#view-feedback .meal-history-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+#view-feedback .meal-photo-field { padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+#view-feedback #meal-photo-help { margin: 10px 0 0; font-size: 13px; }
+#view-feedback #feedback-form .form-footer { align-items: center; }
+#view-feedback #feedback-form .form-footer p { font-size: 13px; max-width: 620px; }
+#view-feedback #feedback-form > p:empty { display: none; }
+@media (max-width: 640px) {
+  #view-feedback .meal-history-filters { grid-template-columns: minmax(0, 1fr); }
+  #view-feedback #feedback-form .form-footer .primary { width: 100%; }
+  #view-feedback #feedback-list { padding: 16px; }
+  #view-feedback .meal-history-pagination button { font-size: 12px; padding: 8px 12px; }
+}
+
 /* Recommendations: compact setup, progressive detail, and comparable dish cards. */
 #view-picks .recommendation-setup { padding: 20px; margin-bottom: 20px; }
 #view-picks #recommendation-context { margin: 0; }

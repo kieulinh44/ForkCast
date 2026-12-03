@@ -193,11 +193,11 @@ for(const flag of [true,false])test(`feature copy is honest when preference lear
  if(flag){
   await expect(footer).toContainText('automatically');
   await expect(page.locator('#features-health')).toContainText('automatically update learned tastes');
-  await expect(page.locator('#view-feedback .lede')).toContainText('automatically');
+  await expect(page.locator('#view-feedback .lede')).toContainText('Reviews personalize future suggestions');
   await expect(page.locator('#view-preferences .lede')).not.toContainText('future');
   await expect(page.locator('#view-preferences .info-row p')).not.toContainText('Future');
  }else{
-  await expect(footer).toContainText('not connected');
+  await expect(footer).toContainText('without AI analysis');
   await expect(page.locator('#features-health')).toContainText('Preference learning is not connected');
   expect(api.calls).toHaveLength(0);
   await page.evaluate(()=>location.hash='preferences');
@@ -206,6 +206,7 @@ for(const flag of [true,false])test(`feature copy is honest when preference lear
 });
 test('clear meal history confirms intent and deletes only reviews plus derived preferences',async({page})=>{
  const api=await setup(page,{reviews:[review()],preferences:[{...pref(),status:'confirmed'}]});
+ await page.locator('#history-options > summary').click();
  await expect(page.getByRole('button',{name:'Clear meal history',exact:true})).toBeVisible();
  page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'Clear meal history',exact:true}).click();
  expect(api.calls.filter(x=>x.method==='DELETE')).toHaveLength(0);
@@ -412,11 +413,65 @@ test('browser-only preview keeps local review saves without personalization init
 });
 module.exports={setup,review,pref};
 
+test('meal history has one upload control and moves destructive clearing into history options',async({page})=>{
+ await setup(page,{reviews:[review()]});await expect(page.getByLabel('Upload meal photo',{exact:true})).toHaveCount(1);
+ await expect(page.locator('#meal-camera')).toHaveCount(0);
+ await expect(page.locator('#history-options')).toHaveJSProperty('open',false);
+ await expect(page.getByRole('button',{name:'Clear meal history',exact:true})).toBeHidden();
+ await page.locator('#history-options > summary').click();await expect(page.getByRole('button',{name:'Clear meal history',exact:true})).toBeVisible();
+ await expect(page.locator('#feedback-form .form-footer p')).not.toContainText('resized meal photo save');
+ await expect(page.locator('#feedback-form .form-footer p')).toContainText('unencrypted HTTP');
+});
+
+test('meal history pages and filters full reviews without invoking AI',async({page})=>{
+ const reviews=Array.from({length:12},(_,i)=>({...review(`meal-${i}`),dish:`Lunch ${i}`,restaurant_name:i%2?'Cafe B':'Cafe A',notes:`Full notes for lunch ${i}`}));
+ const api=await setup(page,{reviews});await expect(page.locator('#feedback-list .feedback-entry')).toHaveCount(5);
+ await page.getByRole('button',{name:'Next meals',exact:true}).click();await expect(page.locator('#feedback-list')).toContainText('Lunch 5');
+ await page.getByLabel('Search meal history',{exact:true}).fill('Lunch 11');await expect(page.locator('#feedback-list .feedback-entry')).toHaveCount(1);
+ await page.locator('#feedback-list summary').click();await expect(page.getByText('Full notes for lunch 11',{exact:true})).toBeVisible();
+ await page.evaluate(()=>window.ForkCastPersonalization.renderReviews());await expect(page.getByText('Full notes for lunch 11',{exact:true})).toBeVisible();
+ await page.getByLabel('Search meal history',{exact:true}).fill('');await page.getByLabel('Filter meals by restaurant',{exact:true}).selectOption(JSON.stringify('Cafe A'));
+ await expect(page.locator('#history-count')).toContainText('6 meals');expect(api.calls.every(c=>c.method==='GET')).toBe(true);
+});
+
+test('meal history lists the most recent meals first',async({page})=>{
+ await setup(page,{reviews:[{...review('older'),dish:'Older lunch',created_at:1},{...review('newer'),dish:'Recent lunch',created_at:2}]});
+ await expect(page.locator('#feedback-list .feedback-entry strong').first()).toHaveText('Recent lunch');
+});
+
+test('learned taste links reveal an off-page review without changing its saved data',async({page})=>{
+ const reviews=Array.from({length:12},(_,i)=>({...review(`meal-${i}`),dish:`Lunch ${i}`}));
+ const api=await setup(page,{reviews,preferences:[{...pref(),status:'confirmed',evidence:[{review_id:'meal-11',quote:'smoky tomato flavor'}]}]});
+ await page.evaluate(()=>location.hash='preferences');await page.locator('#confirmed-preferences a').click();
+ await expect(page.locator('#review-meal-11')).toBeVisible();await expect(page.locator('#review-meal-11 details')).toHaveJSProperty('open',true);expect(api.calls.every(c=>c.method==='GET')).toBe(true);
+});
+
+for(const width of [320,390,768,1440])test(`meal history browsing and picker fit at ${width}px`,async({page})=>{
+ await page.setViewportSize({width,height:1000});
+ await setup(page,{reviews:Array.from({length:12},(_,i)=>({...review(`view-${i}`),dish:`Sample lunch ${i}`,restaurant_name:i%2?'Sample Cafe':'Sample Diner'}))});
+ await page.getByLabel('Review source').selectOption('menu');await expect(page.getByLabel('Choose restaurant',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await expect(page.locator('#feedback-list .feedback-entry')).toHaveCount(5);
+ await page.screenshot({path:path.join(process.env.HOME,'.hermes/cache/scratch',`forkcast-meal-history-${width}.png`),fullPage:true});
+});
+
+test('restaurant-first picker separates current menu from previously reviewed dishes',async({page})=>{
+ const old={...review('past-dish'),dish:'Old noodle bowl',restaurant_name:'Past Cafe'};
+ const api=await setup(page,{reviews:[old]});await page.getByLabel('Review source').selectOption('menu');
+ await page.getByLabel('Choose restaurant',{exact:true}).selectOption('current');
+ await page.getByLabel('Find a dish',{exact:true}).fill('Dish 499');await expect(page.getByLabel('Saved menu dish').locator('option')).toHaveCount(2);
+ await page.getByLabel('Saved menu dish').selectOption('dish-499');await expect(page.getByLabel('Dish name',{exact:true})).toHaveValue('Dish 499');
+ await page.getByLabel('Choose restaurant',{exact:true}).selectOption('history:Past Cafe');
+ await page.getByLabel('Saved menu dish').selectOption('history:past-dish');await expect(page.getByLabel('Dish name',{exact:true})).toHaveValue('Old noodle bowl');
+ await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('');await page.getByRole('button',{name:'Save meal feedback'}).click();
+ await expect.poll(()=>api.calls.filter(c=>c.method==='POST'&&c.p==='/api/feedback').length).toBe(1);
+ const saved=api.calls.find(c=>c.method==='POST'&&c.p==='/api/feedback').body;expect(saved.restaurant_name).toBe('Past Cafe');expect(saved.item_id).toBeUndefined();expect(saved.menu_revision).toBeUndefined();
+});
+
 for(const action of ['Delete review','Clear meal history'])test(`${action} clears a failed-learning retry for a removed review`,async({page})=>{
  const api=await setup(page);await expect(page.getByLabel('Review source')).toBeVisible();
  await page.route('**/api/personalization/analyze',async route=>{api.calls.push({p:'/api/personalization/analyze',method:'POST'});await route.fulfill({status:503,json:{detail:'unavailable'}});});
  await page.getByLabel('Dish name',{exact:true}).fill('Sample soup');await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('Loved the smoky tomato flavor.');await page.getByRole('button',{name:'Save meal feedback'}).click();
- await expect(page.locator('#retry-preference-update')).toBeVisible();page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:action,exact:true}).click();
+ await expect(page.locator('#retry-preference-update')).toBeVisible();if(action==='Clear meal history')await page.locator('#history-options > summary').click();page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:action,exact:true}).click();
  await expect(page.locator('#retry-preference-update')).toBeHidden();expect(api.reviews).toHaveLength(0);expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
 });
 

@@ -329,7 +329,7 @@
 <section id="view-feedback" class="view" hidden aria-labelledby="feedback-title">
 <p class="eyebrow">AFTER THE LAST BITE</p>
 <h1 id="feedback-title">Meal history &amp; feedback</h1>
-<p class="lede">After your meal, rate a dish you ordered and keep notes or a photo here. Your reviews will help inform future recommendations when preference learning is connected.</p>
+<p class="lede">Keep your meals, ratings and photos in one place.</p>
 <form id="feedback-form" class="panel form-grid">
 <label>Dish name<input name="dish" required maxlength="200" placeholder="What did you order?">
 </label>
@@ -349,29 +349,32 @@
 <legend>Meal photo <span class="muted">(optional)</span>
 </legend>
 <div class="meal-photo-actions">
-<label class="photo-choice secondary">Take a photo<input id="meal-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="meal-photo-help">
-</label>
-<label class="photo-choice secondary">Choose from gallery<input id="meal-gallery" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="meal-photo-help">
+<label class="photo-choice secondary">Upload meal photo<input id="meal-gallery" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="meal-photo-help">
 </label>
 <button id="remove-meal-photo" class="text-button" type="button" hidden>Remove meal photo</button>
 </div>
-<p id="meal-photo-help" class="muted">One JPEG, PNG, or WebP photo, up to 10 MB. Camera options depend on your phone and browser. Photos are resized and saved only in this browser with your review, not uploaded or shared.</p>
+<p id="meal-photo-help" class="muted">JPEG, PNG or WebP, up to 10 MB. Photos aren’t used for taste learning.</p>
 <p id="meal-photo-message" role="status" class="muted">
 </p>
 <img id="meal-photo-preview" alt="Meal photo preview" hidden>
 </fieldset>
 <div class="form-footer">
-<p class="muted">Review and optional photo stay on this browser. Preference learning is not implemented yet.</p>
+<p class="muted">Keep a note of what you liked or disliked.</p>
 <button type="submit" class="primary">Save meal feedback →</button>
 </div>
 </form>
-<div class="section-heading">
-<h2>Your meal notes</h2>
-<span class="muted">Only on this browser</span>
+<div class="section-heading meal-history-heading">
+<div><h2>Your meals</h2><span id="history-count" class="muted">No meals yet</span></div>
+<details id="history-options" class="history-options" hidden><summary>History options</summary></details>
+</div>
+<div class="meal-history-filters">
+<label>Search meal history<input id="history-search" type="search" placeholder="Dish, restaurant or notes"></label>
+<label>Filter meals by restaurant<select id="history-restaurant" aria-label="Filter meals by restaurant"><option value="">All restaurants</option></select></label>
 </div>
 <div id="feedback-list" class="panel">
 <p class="muted">No meal notes yet. Your first review starts the story.</p>
 </div>
+<nav id="history-pagination" class="meal-history-pagination" aria-label="Meal history pages" hidden><button id="history-previous" type="button" class="secondary">Previous meals</button><span id="history-page" role="status"></span><button id="history-next" type="button" class="secondary">Next meals</button></nav>
 </section>
 <section id="view-preferences" class="view" hidden aria-labelledby="preferences-title">
 <p class="eyebrow">LEARNED PREFERENCES</p>
