@@ -128,8 +128,8 @@ test('409 preserves unsaved edits and requires reload instead of overwriting',as
 test('menu loading failure offers an explicit retry without any AI request',async({page})=>{
  const api=await setup(page);await page.route('**/api/menu',r=>r.fulfill({status:503,json:{detail:'private'}}));await page.reload();await expect(page.locator('#workflow-message')).toContainText('failed');await expect(page.locator('#manual-menu')).toBeDisabled();await page.unroute('**/api/menu');await page.getByRole('button',{name:'Retry loading menu',exact:true}).click();await expect(page.locator('#manual-menu')).toBeEnabled();expect(api.calls.filter(x=>x.method==='POST')).toHaveLength(0);
 });
-test('server-mode home and system status distinguish implemented AI from unavailable preview and learning',async({page})=>{
- await setup(page);await page.goto('/#overview');await expect(page.locator('.hero-note')).toContainText('reviewed');await expect(page.locator('#view-overview .preview-note h3')).toHaveText('Read. Review. Choose.');await page.goto('/#system');await expect(page.locator('#features-health')).toContainText('learning');await page.goto('/#picks');await expect(page.locator('#recommendation-status')).toContainText('Save a reviewed menu');
+test('server-mode home stays task-focused while system status and recommendation prerequisites stay honest',async({page})=>{
+ await setup(page);await page.goto('/#overview');await expect(page.locator('#view-overview .hero-note, #view-overview .preview-note')).toHaveCount(0);await expect(page.locator('#view-overview .journey-row')).toHaveCount(3);await page.goto('/#system');await expect(page.locator('#features-health')).toContainText('learning');await page.goto('/#picks');await expect(page.locator('#recommendation-status')).toContainText('Save a reviewed menu');
 });
 test('dish editor uses a compact desktop grid and stacks without overflow at 320px', async ({ page }) => {
   const boxes = () => page.locator('.dish-editor label').evaluateAll(labels => labels.map(label => {

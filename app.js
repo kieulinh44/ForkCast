@@ -490,10 +490,6 @@ function updateStorageLabels() {
   const pill = document.querySelector('.pill');
   pill.textContent = storageMode === 'server' ? 'Server storage · Explicit AI actions' : storageMode === 'local' ? 'Browser-only preview · No AI connected' : 'Server unavailable · No data saved';
   if (storageMode !== 'server') return;
-  const heroNote = document.querySelector('.hero-note');
-  if (heroNote) heroNote.textContent = 'Analyze a sample menu photo, save the reviewed dishes, then explicitly generate recommendations. AI service availability is not guaranteed.';
-  const overviewPreviewHeading = document.querySelector('#view-overview .preview-note h3');
-  if (overviewPreviewHeading) overviewPreviewHeading.textContent = 'Read. Review. Choose.';
   document.querySelector('.journey-row[data-view="picks"] .row-tag').textContent = 'Reviewed menu required';
   document.getElementById('clear-data').textContent = 'Clear saved data';
   document.querySelector('#profile-form .form-footer p').textContent = `Saved to SQLite on this server for ${workspaceLabel()}. ${window.ForkCastAuth?.session?.account ? 'Sign in on this same server to return to your saved workspace.' : 'Guest mode is tied to this browser; optional accounts keep a separate signed-in workspace.'}`;
@@ -509,8 +505,6 @@ function updateStorageLabels() {
   document.querySelector('#view-feedback .section-heading .muted').textContent = `Saved for ${workspaceLabel()}`;
   document.querySelector('#storage-banner p').textContent = `It has not been sent to the server. Importing it will replace the saved data for ${workspaceLabel()}.`;
   document.getElementById('menu-link-help').textContent = 'Upload menu reads the current link. Save menu link only bookmarks it.';
-  const overviewPreview = document.querySelector('#view-overview .preview-note p');
-  if (overviewPreview) overviewPreview.textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. AI service availability is not guaranteed. Public menu links can be read explicitly; ' + (learning ? 'saving a meal review also updates learned tastes from eligible notes.' : 'learning is not connected.');
 }
 async function initializePersistence() {
   lockSavedForms(true);

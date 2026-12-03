@@ -33,6 +33,7 @@ The chosen wordmark stack is `ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS
 - Learned preferences are accessible from the footer and taste profile. The project brief and its navigation links are removed; legacy `#brief` URLs fall back to Home. System status exposes safe app/database checks and configuration presence, not credentials or live inference.
 
 ## Components and states
+- Home stays task-focused: keep the existing hero, primary craving action, secondary menu shortcut, three journey cards and optional taste-profile entry. Omit preview/development feature summaries, redundant journey taglines and generic AI-availability disclaimers from Home. Keep actual storage/service status and contextual safety/privacy notices in their existing locations; removing introductory copy must not imply services are always available or alter any workflow.
 - Primary: paprika fill, navy 2px border, small navy offset shadow; no large pill buttons.
 - Secondary: light surface, navy outline.
 - Major controls target at least 44px height; text inputs use 16px type for mobile readability.
