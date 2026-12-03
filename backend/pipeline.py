@@ -1,6 +1,7 @@
 """Explicit model actions; guest guard spans inference, never a SQLite transaction."""
 import json
 import secrets
+import re
 from pydantic import ValidationError
 from .menu_models import PhotoMenu, partial_import_warning
 from contextlib import contextmanager
@@ -47,6 +48,11 @@ def extract_photo_facts(settings, image_data, transport=None):
         raise HTTPException(502,'AI service returned an invalid menu') from None
     if not menu['items']:
         raise HTTPException(422,'No readable menu dishes found; try another photo or enter the menu manually')
+    for item in menu['items']:
+        if item['price'] is None:
+            match = re.search(r'\b(?:cal|cals|calories)\b\s+(\d{1,3}(?:\.\d{2})?)\s*$', item.get('description',''), re.I)
+            if match:
+                item['price'] = float(match.group(1))
     if truncated_count:
         menu['extracted_item_count'] = truncated_count
     return menu
@@ -55,10 +61,25 @@ def extract_photo_facts(settings, image_data, transport=None):
 def extract(settings, cookie, body, transport=None):
     with model_operation(settings,cookie):
         read_workflow(settings,cookie,body)
-        menu = extract_photo_facts(settings, body.image_data, transport=transport)
+        images = body.image_data if isinstance(body.image_data, list) else [body.image_data]
+        extracted = [extract_photo_facts(settings, image, transport=transport) for image in images]
+        menu = extracted[0]
+        total = sum(part.get('extracted_item_count', len(part['items'])) for part in extracted)
+        seen = set()
+        items = []
+        for part in extracted:
+            for item in part['items']:
+                key = (item['name'].strip().casefold(), item.get('description','').strip().casefold())
+                if key not in seen:
+                    seen.add(key)
+                    items.append(item)
+        catalog_limit = 40 if len(images) == 1 else 200
+        menu['items'] = items[:catalog_limit]
+        if total > len(menu['items']):
+            menu['extracted_item_count'] = total
         for item in menu['items']:
             item['id'] = secrets.token_urlsafe(12)
-        warning = f"Photo extraction returned {menu['extracted_item_count']} dishes; the first 40 are shown for review." if menu.get('extracted_item_count') else 'AI-extracted text may be incomplete or incorrect. Review every dish, price, and currency before saving.'
+        warning = f"Photo extraction returned {total} unique dishes from {len(images)} photos; the first {catalog_limit} are shown for review." if total > catalog_limit else f"AI-extracted text from {len(images)} menu photos may be incomplete or incorrect. Review every dish, price, and currency before saving."
         menu.update(reviewed=False,source='photo',warnings=[warning])
         return write_workflow(settings,cookie,body,menu)
 

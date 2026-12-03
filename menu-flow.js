@@ -710,16 +710,17 @@
     return { filename: file.name, file_data };
   }
   $('analyze-menu').addEventListener('click', async () => {
-    if (app.busy || !$('menu-file').files[0]) return;
+    if (app.busy || !$('menu-file').files.length) return;
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this photo? Only a successful analysis replaces saved work. Unsaved editor changes will be replaced.')) return;
-    const file = $('menu-file').files[0];
+    const files = [...$('menu-file').files];
     const version = ++epoch;
     startMenuProgress(version, 'Preparing your photo.', 'photo', true);
     let completed = false;
     try {
       await app.withServerOperation(async () => {
         message('Preparing photo and analyzing with AI…');
-        const image_data = await preparePhoto(file);
+        const image_data = [];
+        for (const file of files) image_data.push(await preparePhoto(file));
         if (version !== epoch) return;
         advanceMenuProgress(version, 1, 'Reading the dishes in your photo.');
         const result = await request('/api/menu/extract','POST',{image_data});

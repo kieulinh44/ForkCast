@@ -271,45 +271,58 @@ const menuFile = document.getElementById('menu-file');
 const menuPreview = document.getElementById('menu-preview');
 const menuMessage = document.getElementById('menu-message');
 const removePhoto = document.getElementById('remove-photo');
-let imageUrl;
+let imageUrls = [];
 function clearPhoto() {
   menuPreview.onload = null;
   menuPreview.onerror = null;
   menuPreview.hidden = true;
   menuPreview.removeAttribute('src');
+  document.querySelectorAll('.menu-preview-extra').forEach(element => element.remove());
   removePhoto.hidden = true;
-  if (imageUrl) URL.revokeObjectURL(imageUrl);
-  imageUrl = null;
+  imageUrls.forEach(url => URL.revokeObjectURL(url));
+  imageUrls = [];
   renderSummary();
 }
 menuFile.addEventListener('change', () => {
   clearPhoto();
   menuMessage.textContent = '';
-  const file = menuFile.files[0];
-  if (!file) return;
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    menuMessage.textContent = 'Choose a JPEG, PNG, or WebP image.';
+  const files = [...menuFile.files];
+  if (!files.length) return;
+  if (files.length > 6) {
+    menuMessage.textContent = 'Choose no more than six menu photos at a time.';
     menuFile.value = '';
     return;
   }
-  if (file.size > 10 * 1024 * 1024) {
-    menuMessage.textContent = 'This image is too large. Choose an image up to 10 MB.';
+  if (files.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
+    menuMessage.textContent = 'Choose JPEG, PNG, or WebP images.';
     menuFile.value = '';
     return;
   }
-  imageUrl = URL.createObjectURL(file);
+  if (files.some(file => file.size > 10 * 1024 * 1024)) {
+    menuMessage.textContent = 'Each menu photo must be no larger than 10 MB.';
+    menuFile.value = '';
+    return;
+  }
+  imageUrls = files.map(file => URL.createObjectURL(file));
   menuPreview.onload = () => {
     menuPreview.hidden = false;
     removePhoto.hidden = false;
-    menuMessage.textContent = `${file.name} · Preview only. No AI analysis has been run.`;
+    imageUrls.slice(1).forEach(url => {
+      const preview = document.createElement('img');
+      preview.className = 'menu-preview-extra';
+      preview.alt = 'Additional uploaded restaurant menu page';
+      preview.src = url;
+      menuPreview.insertAdjacentElement('afterend', preview);
+    });
+    menuMessage.textContent = `${files.length} menu photo${files.length === 1 ? '' : 's'} selected · Preview only. No AI analysis has been run.`;
     renderSummary();
   };
   menuPreview.onerror = () => {
     clearPhoto();
     menuFile.value = '';
-    menuMessage.textContent = 'This image could not be opened. Try a different photo.';
+    menuMessage.textContent = 'One of these images could not be opened. Try different photos.';
   };
-  menuPreview.src = imageUrl;
+  menuPreview.src = imageUrls[0];
 });
 removePhoto.addEventListener('click', () => {
   clearPhoto();

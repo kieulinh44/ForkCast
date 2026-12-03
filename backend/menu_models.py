@@ -67,13 +67,16 @@ class PutMenu(WorkflowVersion):
     manual_replacement: bool = False
 
 class ExtractMenu(WorkflowVersion):
-    image_data: Annotated[str, Field(max_length=5_100_000)]
+    image_data: Annotated[str | list[str], Field(max_length=30_000_000)]
 
     @field_validator('image_data')
     @classmethod
     def actual_image(cls,value):
         from .images import validate_image
-        return validate_image(value)
+        values = [value] if isinstance(value, str) else value
+        if not values or len(values) > 6:
+            raise ValueError('Up to six menu photos are supported')
+        return [validate_image(item) for item in values] if isinstance(value, list) else validate_image(value)
 
 class UploadMenu(WorkflowVersion):
     filename: Annotated[str, Field(min_length=1, max_length=255)]
