@@ -97,6 +97,8 @@
       const count = envelope.menu?.items.length || 0;
       const linkCount = app.menuLinks.length;
       $('menu-status').textContent = envelope.menu ? (envelope.menu.reviewed ? `Reviewed menu · ${count} ${count === 1 ? 'dish' : 'dishes'}` : `Review ${count} extracted ${count === 1 ? 'dish' : 'dishes'}`) : !$('menu-preview').hidden ? 'Photo preview · not read' : linkCount ? (linkCount === 1 ? 'Link saved · not read' : `${linkCount} links saved · not read`) : 'Add a restaurant menu';
+    } else if (app.busy) {
+      $('menu-status').textContent = 'A menu read is still running — uploads are on hold until it finishes.';
     }
     const locked = !available || app.busy;
     $('retry-menu').hidden = app.mode !== 'server' || loaded;
@@ -574,7 +576,7 @@
         return followJob(result.job,version,true);
       });
       if(imported && version === epoch) {$('restaurant-name').focus({preventScroll:true});$('menu-editor').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});}
-    } catch(error) {if(version === epoch) importMessage(error.message);}
+    } catch(error) {if(version === epoch) importMessage(friendlyImportError(error));}
     finally {
       if (!menuProgress || menuProgress.version === version) { followingJob=false; reconnectingJob=false; }
       finishMenuProgress(version, Boolean(imported));
@@ -622,6 +624,11 @@
       }
     });
   });
+  function friendlyImportError(error) {
+    if (error && error.status === 422 && /readable menu/i.test(error.message || ''))
+      return 'This does not look like a readable menu. Try a clearer menu photo, a restaurant link, a PDF menu, or enter the dishes manually.';
+    return error.message;
+  }
   $('import-menu').addEventListener('click', () => {
     if ($('pdf-file').files[0]) $('read-pdf').click();
     else if ($('menu-file').files[0]) $('analyze-menu').click();
@@ -669,7 +676,7 @@
         completed = true;
         message('Photo read. Check the dishes, then save your menu.');
       });
-    } catch (error) { if (version === epoch) message(error.message); }
+    } catch (error) { if (version === epoch) message(friendlyImportError(error)); }
     finally { finishMenuProgress(version, completed); }
     update();
   });
@@ -692,7 +699,7 @@
         completed = true;
         message('PDF read. Check the dishes, then save your menu.');
       });
-    } catch (error) { if (version === epoch) message(error.message); }
+    } catch (error) { if (version === epoch) message(friendlyImportError(error)); }
     finally { finishMenuProgress(version, completed); }
     update();
   });
