@@ -34,6 +34,7 @@ The chosen wordmark stack is `ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS
 
 ## Components and states
 - Home stays task-focused: keep the existing hero, primary craving action, secondary menu shortcut, three journey cards and optional taste-profile entry. Omit preview/development feature summaries, redundant journey taglines and generic AI-availability disclaimers from Home. Keep actual storage/service status and contextual safety/privacy notices in their existing locations; removing introductory copy must not imply services are always available or alter any workflow.
+- Cravings uses concise input guidance: “Choose a mood, describe a craving, or use both.” Do not narrate server storage or the next navigation step under its form. Keep Save craving & continue right-aligned on larger screens and full-width on phones; retain all five choices, free-text-only input, validation, failed-save draft preservation and successful-save-only advancement. Scope these action styles to the craving form.
 - Primary: paprika fill, navy 2px border, small navy offset shadow; no large pill buttons.
 - Secondary: light surface, navy outline.
 - Major controls target at least 44px height; text inputs use 16px type for mobile readability.

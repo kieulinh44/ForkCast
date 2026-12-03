@@ -493,7 +493,7 @@ function updateStorageLabels() {
   document.querySelector('.journey-row[data-view="picks"] .row-tag').textContent = 'Reviewed menu required';
   document.getElementById('clear-data').textContent = 'Clear saved data';
   document.querySelector('#profile-form .form-footer p').textContent = `Saved to SQLite on this server for ${workspaceLabel()}. ${window.ForkCastAuth?.session?.account ? 'Sign in on this same server to return to your saved workspace.' : 'Guest mode is tied to this browser; optional accounts keep a separate signed-in workspace.'}`;
-  document.querySelector('#mood-form .form-footer p').textContent = 'This saves your craving to the server, then opens the restaurant-menu step.';
+
   const learning = serverClient.health?.features?.preference_learning === true;
   document.querySelector('#feedback-form .form-footer p').textContent = `Review and resized meal photo save to this server for ${workspaceLabel()}. ` + (learning ? 'Saving also updates learned tastes automatically. Eligible notes go to class AI over unencrypted HTTP; use sample notes, not private health details. Photos are not sent for learning.' : 'Preference learning is not connected.');
   if (learning) {

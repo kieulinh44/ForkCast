@@ -861,3 +861,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); }
   #view-menu .catalog-summary summary { min-height: 44px; }
   #view-menu .catalog-pagination span { order: -1; flex-basis: 100%; }
 }
+
+/* Keep the craving step's single primary action clear without explanatory filler. */
+#mood-form .form-footer { justify-content: flex-end; }
+@media (max-width: 640px) {
+  #mood-form .form-footer .primary { width: 100%; }
+}
