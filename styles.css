@@ -735,8 +735,25 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); }
   .site-header { border-radius: 0; }
   .masthead { flex-wrap: nowrap; padding: 12px 14px; }
   .brand { min-height: 58px; font-size: 30px; }
-  #account-toggle { font-size: 0; width: 44px; padding: 0; }
-  #account-toggle::before { content: 'User'; font-size: 11px; }
+  #account-toggle {
+    display: grid;
+    place-items: center;
+    gap: 0;
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+    line-height: 1;
+    text-align: center;
+  }
+  #account-toggle::before {
+    content: 'User';
+    display: block;
+    width: 100%;
+    font-size: 11px;
+    line-height: 1;
+    text-align: center;
+    transform: translateY(5px);
+  }
   .main-nav { grid-template-columns: 1fr 1fr; padding-inline: 12px; }
   .topbar { padding-inline: 8px; }
   main { padding: 10px 12px 24px; }
