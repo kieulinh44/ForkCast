@@ -495,18 +495,18 @@ function updateStorageLabels() {
   document.querySelector('#profile-form .form-footer p').textContent = `Saved to SQLite on this server for ${workspaceLabel()}. ${window.ForkCastAuth?.session?.account ? 'Sign in on this same server to return to your saved workspace.' : 'Guest mode is tied to this browser; optional accounts keep a separate signed-in workspace.'}`;
   document.querySelector('#mood-form .form-footer p').textContent = 'This saves your craving to the server, then opens the restaurant-menu step.';
   const learning = serverClient.health?.features?.preference_learning === true;
-  document.querySelector('#feedback-form .form-footer p').textContent = `Review and resized meal photo save to this server for ${workspaceLabel()}. ` + (learning ? 'Suggest preferences explicitly from saved notes; saving does not run AI.' : 'Preference learning is not connected.');
+  document.querySelector('#feedback-form .form-footer p').textContent = `Review and resized meal photo save to this server for ${workspaceLabel()}. ` + (learning ? 'Saving also updates learned tastes automatically. Eligible notes go to class AI over unencrypted HTTP; use sample notes, not private health details. Photos are not sent for learning.' : 'Preference learning is not connected.');
   if (learning) {
-    document.querySelector('#view-feedback .lede').textContent = 'Rate a dish you ordered and keep notes or a photo here. Explicitly suggest soft tastes from saved notes, then confirm which ones future recommendations may use. Your taste profile stays separate.';
-    document.querySelector('#view-preferences .lede').textContent = 'Turn saved meal notes into soft taste suggestions only when you ask. Review the evidence and confirm what fits. You stay in charge.';
-    document.querySelector('#view-preferences .info-row p').textContent = 'Confirm, edit, or remove suggested tastes. Learned preferences never override explicit allergies, dietary restrictions, or religious requirements, and never change your profile automatically.';
+    document.querySelector('#view-feedback .lede').textContent = 'Rate your dish and describe what you liked or disliked. Saving updates your learned tastes automatically for future recommendations. Your taste profile stays separate.';
+    document.querySelector('#view-preferences .lede').textContent = 'Your meal reviews update these tastes automatically. Check the evidence, edit anything that doesn’t fit, or remove a taste.';
+    document.querySelector('#view-preferences .info-row p').textContent = 'You can edit or remove learned tastes. They never override explicit allergies, dietary restrictions, or religious requirements, and never change your taste profile.';
   }
   document.getElementById('meal-photo-help').textContent = 'One JPEG, PNG, or WebP photo up to 10 MB. The app resizes it before saving with your review to the server. Original photo metadata is not retained. Meal photos are not sent to an AI service.';
   document.querySelector('#view-feedback .section-heading .muted').textContent = `Saved for ${workspaceLabel()}`;
   document.querySelector('#storage-banner p').textContent = `It has not been sent to the server. Importing it will replace the saved data for ${workspaceLabel()}.`;
   document.getElementById('menu-link-help').textContent = 'Paste a public menu URL or restaurant homepage. Read menu from link imports it only when clicked. Save menu link keeps a bookmark separately; it does not read the website.';
   const overviewPreview = document.querySelector('#view-overview .preview-note p');
-  if (overviewPreview) overviewPreview.textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. Photo analysis uses Qwen; ranking uses DeepSeek. Configuration does not guarantee availability. Public menu links can be read explicitly; ' + (learning ? 'review-note preference suggestions run only when requested, and only confirmed tastes affect recommendations.' : 'learning is not connected.');
+  if (overviewPreview) overviewPreview.textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. AI service availability is not guaranteed. Public menu links can be read explicitly; ' + (learning ? 'saving a meal review also updates learned tastes from eligible notes.' : 'learning is not connected.');
 }
 async function initializePersistence() {
   lockSavedForms(true);
@@ -548,7 +548,7 @@ function renderSystemStatus() {
   const health = serverClient.health;
   document.getElementById('workspace-storage-title').textContent = window.ForkCastAuth?.session?.account ? 'Your account workspace' : storageMode === 'local' ? 'Your browser-only drafts' : 'Your guest workspace';
   const menuFeatures = connected && health.features && (health.features.menu_extraction || health.features.menu_analysis || health.features.recommendations);
-  document.getElementById('features-health').textContent = (menuFeatures ? 'Explicit photo analysis, public website menu reading, and reviewed-menu recommendations are implemented. Availability is not checked here. ' : 'Menu reading and recommendations are unavailable here. ') + (connected && health.features?.preference_learning === true ? 'Explicit preference suggestions from saved review notes are implemented. Only confirmed tastes affect recommendations; live AI availability is not checked here.' : 'Preference learning is not connected.');
+  document.getElementById('features-health').textContent = (menuFeatures ? 'Explicit photo analysis, public website menu reading, and reviewed-menu recommendations are implemented. Availability is not checked here. ' : 'Menu reading and recommendations are unavailable here. ') + (connected && health.features?.preference_learning === true ? 'Saved meal reviews automatically update learned tastes. Active tastes help future recommendations; live AI availability is not checked here.' : 'Preference learning is not connected.');
   document.getElementById('server-health').textContent = connected ? 'Connected · same-origin Python API' : storageMode === 'local' ? 'Browser-only preview · Python backend not running at this address' : 'Unavailable · reload to reconnect';
   document.getElementById('database-health').textContent = connected ? `Ready · schema ${health.database.schema_version}` : 'Not available to this page';
   for (const role of ['text', 'vision']) {

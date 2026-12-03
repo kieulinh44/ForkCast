@@ -41,6 +41,7 @@ async function setup(page,{flag=true,reviews=[],preferences=[],initialHold=null,
     await r.fulfill(api.readFail?{status:api.readFail,json:{detail:'unavailable'}}:{json:snapshot}).catch(()=>{});
     api.readSettled=(api.readSettled||0)+1;return;
    }
+   if(p.endsWith('/analyze')&&api.learningHold)await api.learningHold;
    if(api.hold)await api.hold;
    if(api.fail)return r.fulfill({status:api.fail,json:{detail:'private unsafe error'}});
    if(api.malformed)return r.fulfill({json:{revision:100,state:api.state,personalization:{preferences:[]}}});
@@ -49,7 +50,7 @@ async function setup(page,{flag=true,reviews=[],preferences=[],initialHold=null,
    else if(p.startsWith('/api/feedback/')&&method==='PATCH'){const id=p.split('/').at(-1);api.reviews=api.reviews.map(x=>x.id===id?{...x,...body,photo:body.photo}:x);api.preferences=[];}
    else if(p==='/api/feedback'&&method==='DELETE'){api.reviews=[];api.preferences=[];}
    else if(p.startsWith('/api/feedback/')&&method==='DELETE'){api.reviews=api.reviews.filter(x=>x.id!==p.split('/').at(-1));api.preferences=[];}
-   else if(p.endsWith('/analyze'))api.preferences=[pref()];
+   else if(p.endsWith('/analyze')){const saved=api.reviews.find(r=>(!body.review_id||r.id===body.review_id)&&r.notes.includes('smoky tomato flavor'));api.preferences=saved?[{...pref(),status:body.apply?'confirmed':'suggested',evidence:[{review_id:saved.id,quote:'smoky tomato flavor'}]}]:[];}
    else if(p==='/api/personalization/preferences'&&method==='DELETE')api.preferences=[];
    else if(p.startsWith('/api/personalization/preferences/')&&method==='DELETE')api.preferences=api.preferences.filter(x=>x.id!==p.split('/').at(-1));
    else if(method==='PATCH')api.preferences=api.preferences.map(x=>x.id===p.split('/').at(-1)?{...x,...body,origin:body.term!==x.term?'user_edited':x.origin}:x);
@@ -75,10 +76,11 @@ test('feature gate loads history with GET only; manual save adopts server revisi
  await expect(page.locator('#feedback-list')).toContainText('Soup <img');
  expect(api.calls.find(x=>x.method==='POST').body).toMatchObject({state_revision:2,personalization_revision:0,dish:'Soup <img src=x onerror=alert(1)>',rating:4,notes:'Loved it'});
  expect(api.calls.find(x=>x.method==='POST').headers['x-forkcast-request']).toBe('1');
- expect(await page.evaluate(()=>window.ForkCastApp.revision)).toBe(3);
+ await expect(page.locator('#personalization-status')).toContainText('Review saved');
+ expect(await page.evaluate(()=>window.ForkCastApp.revision)).toBe(4);
  expect(await page.locator('#feedback-list img').count()).toBe(0);
  await expect(page.locator('#profile-form [name=name]')).toHaveValue('Unsaved diner');
- expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(0);
+ expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
 });
 test('500-item current-menu selector and ordered event preserve source authority; edit failure retains photo and original revisions',async({page})=>{
  const api=await setup(page,{reviews:[{...review(),photo:'data:image/jpeg;base64,YQ=='}]});
@@ -106,14 +108,12 @@ test('500-item current-menu selector and ordered event preserve source authority
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('forkcast:review-dish',{detail:{item_id:'dish-499',menu_revision:6}})));
  await expect(page.locator('#personalization-status')).toContainText('expired');
 });
-test('explicit analysis, suggested edit, confirmation, confirmed edit, delete and reset use stored notes and versioned mutations',async({page})=>{
- const api=await setup(page,{reviews:[review()]});
+test('earlier suggested tastes still support edit and confirmation; active tastes support update delete and reset',async({page})=>{
+ const api=await setup(page,{reviews:[review()],preferences:[pref()]});
  await page.evaluate(()=>location.hash='preferences');
- await expect(page.getByRole('button',{name:'Suggest preferences from my reviews',exact:true})).toBeVisible();
+ await expect(page.locator('.personalization-panel')).toBeVisible();
  expect(api.calls.filter(x=>x.method==='POST')).toHaveLength(0);
- await page.getByRole('button',{name:'Suggest preferences from my reviews',exact:true}).click();
  await expect(page.locator('#suggested-preferences')).toContainText('smoky tomato');
- expect(api.calls.find(x=>x.p.endsWith('/analyze')).body).toEqual({state_revision:2,personalization_revision:0});
  expect(await page.evaluate(()=>window.ForkCastApp.context.learned_preferences)).toEqual([]);
  await expect(page.locator('#suggested-preferences blockquote')).toHaveText('smoky tomato flavor');
  await expect(page.locator('#suggested-preferences')).toContainText('Tomato soup');
@@ -129,11 +129,11 @@ test('explicit analysis, suggested edit, confirmation, confirmed edit, delete an
  expect(api.calls.filter(x=>x.method==='PATCH').at(-1).body.status).toBe('confirmed');
  await page.getByRole('button',{name:'Delete preference',exact:true}).click();
  await expect(page.locator('#confirmed-preferences')).not.toContainText('smoky soups');
- await page.getByRole('button',{name:'Suggest preferences from my reviews',exact:true}).click();
- await expect(page.locator('#suggested-preferences')).toContainText('smoky tomato');
+ await page.evaluate(()=>location.hash='feedback');await page.getByLabel('Dish name',{exact:true}).fill('New soup');await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('Loved the smoky tomato flavor.');await page.getByRole('button',{name:'Save meal feedback'}).click();await expect(page.locator('#personalization-status')).toContainText('preferences updated');await page.evaluate(()=>location.hash='preferences');
+ await expect(page.locator('#confirmed-preferences')).toContainText('smoky tomato');
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reset learned preferences',exact:true}).click();
- await expect(page.locator('#suggested-preferences')).not.toContainText('smoky tomato');expect(api.reviews).toHaveLength(1);
- expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(2);
+ await expect(page.locator('#confirmed-preferences')).not.toContainText('smoky tomato');await expect(page.locator('#suggested-preferences')).not.toContainText('smoky tomato');expect(api.reviews).toHaveLength(2);
+ expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
 });
 test('canonical review bounds accept 200-character dishes and 5000-character notes',async({page})=>{
  await setup(page,{reviews:[{...review(),dish:'D'.repeat(200),notes:'N'.repeat(5000)}]});
@@ -189,11 +189,11 @@ test('initial confirmed preferences publish refreshed context exactly once witho
 for(const flag of [true,false])test(`feature copy is honest when preference learning is ${flag}`,async({page})=>{
  const api=await setup(page,{flag});
  const footer=page.locator('#feedback-form .form-footer p');
- await expect(page.locator('#view-overview .preview-note')).toHaveCount(0);
+ expect(api.calls.filter(x=>x.method!=='GET')).toHaveLength(0);
  if(flag){
-  await expect(footer).toContainText('explicitly');
-  await expect(page.locator('#features-health')).toContainText('Explicit preference suggestions');
-  await expect(page.locator('#view-feedback .lede')).toContainText('confirm');
+  await expect(footer).toContainText('automatically');
+  await expect(page.locator('#features-health')).toContainText('automatically update learned tastes');
+  await expect(page.locator('#view-feedback .lede')).toContainText('automatically');
   await expect(page.locator('#view-preferences .lede')).not.toContainText('future');
   await expect(page.locator('#view-preferences .info-row p')).not.toContainText('Future');
  }else{
@@ -257,18 +257,17 @@ test('all personalization controls stay locked through writes and photo reset ca
  await expect(page.getByLabel('Review source')).toBeDisabled();
  await expect(page.getByRole('button',{name:'Cancel edit',exact:true})).toBeEnabled();
 });
-test('late explicit AI completion after clear cannot restore preferences, editor, or statuses',async({page})=>{
- const api=await setup(page,{reviews:[review()]});
- await page.evaluate(()=>location.hash='preferences');
- let release;api.hold=new Promise(r=>release=r);
- await page.getByRole('button',{name:'Suggest preferences from my reviews',exact:true}).click();
+test('late automatic AI completion after clear cannot restore preferences, editor, or statuses',async({page})=>{
+ const api=await setup(page,{reviews:[review()]});await expect(page.getByLabel('Review source')).toBeVisible();
+ let release;api.learningHold=new Promise(r=>release=r);
+ await page.getByLabel('Dish name',{exact:true}).fill('New soup');await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('Loved the smoky tomato flavor.');await page.getByRole('button',{name:'Save meal feedback'}).click();
  await expect.poll(()=>api.calls.some(x=>x.p.endsWith('/analyze'))).toBe(true);
  await page.evaluate(()=>window.dispatchEvent(new Event('forkcast:cleared')));
  release();await expect.poll(()=>page.evaluate(()=>window.ForkCastApp.busy)).toBe(false);
  await expect(page.locator('#learning-status')).toHaveText('');
  await expect(page.locator('#personalization-status')).toHaveText('');
  await expect(page.locator('#suggested-preferences')).not.toContainText('smoky tomato');
- expect(await page.evaluate(()=>window.ForkCastApp.revision)).toBe(2);
+ expect(await page.evaluate(()=>window.ForkCastApp.revision)).toBe(3);
  expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
 });
 test('missing and hostile photo values are not inserted as image sources or markup',async({page})=>{
@@ -285,8 +284,6 @@ test('learning warns that notes themselves go over unencrypted HTTP and blocks p
  await expect(page.locator('.personalization-panel .safety')).toContainText('unencrypted HTTP');
  await expect(page.locator('.personalization-panel .safety')).toContainText('sample notes');
  await expect(page.locator('.personalization-panel .safety')).toContainText('private health');
- await page.getByRole('button',{name:'Suggest preferences from my reviews',exact:true}).click();
- await expect(page.locator('#learning-status')).toContainText('Save or cancel your meal review');
  await page.getByRole('button',{name:'Confirm preference',exact:true}).click();
  await expect(page.locator('#learning-status')).toContainText('Save or cancel your meal review');
  expect(api.calls.filter(x=>x.method!=='GET')).toHaveLength(0);
@@ -294,8 +291,9 @@ test('learning warns that notes themselves go over unencrypted HTTP and blocks p
  await page.evaluate(()=>location.hash='feedback');
  await page.getByRole('button',{name:'Cancel edit',exact:true}).click();
  await page.evaluate(()=>location.hash='preferences');
- await page.getByRole('button',{name:'Suggest preferences from my reviews',exact:true}).click();
- await expect.poll(()=>api.calls.filter(x=>x.p.endsWith('/analyze')).length).toBe(1);
+ await page.getByRole('button',{name:'Confirm preference',exact:true}).click();
+ await expect(page.locator('#confirmed-preferences')).toContainText('smoky tomato');
+ expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(0);
 });
 test('startup canonical context blocks legacy review writes until history is ready',async({page})=>{
  let release;const initialHold=new Promise(resolve=>release=resolve);
@@ -413,3 +411,100 @@ test('browser-only preview keeps local review saves without personalization init
  expect(api.allCalls.map(({p,method})=>({p,method}))).toEqual([{p:'/api/health',method:'GET'}]);
 });
 module.exports={setup,review,pref};
+
+for(const action of ['Delete review','Clear meal history'])test(`${action} clears a failed-learning retry for a removed review`,async({page})=>{
+ const api=await setup(page);await expect(page.getByLabel('Review source')).toBeVisible();
+ await page.route('**/api/personalization/analyze',async route=>{api.calls.push({p:'/api/personalization/analyze',method:'POST'});await route.fulfill({status:503,json:{detail:'unavailable'}});});
+ await page.getByLabel('Dish name',{exact:true}).fill('Sample soup');await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('Loved the smoky tomato flavor.');await page.getByRole('button',{name:'Save meal feedback'}).click();
+ await expect(page.locator('#retry-preference-update')).toBeVisible();page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:action,exact:true}).click();
+ await expect(page.locator('#retry-preference-update')).toBeHidden();expect(api.reviews).toHaveLength(0);expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
+});
+
+test('learned tastes have no manual update button and empty extraction is not reported as an update',async({page})=>{
+ const api=await setup(page);await expect(page.getByLabel('Review source')).toBeVisible();
+ await page.evaluate(()=>location.hash='preferences');
+ await expect(page.getByRole('button',{name:/Update preferences from my reviews|Suggest preferences from my reviews/i})).toHaveCount(0);
+ await page.evaluate(()=>location.hash='feedback');await page.getByLabel('Dish name',{exact:true}).fill('Sample soup');await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('It arrived at noon.');
+ await page.getByRole('button',{name:'Save meal feedback'}).click();
+ await expect(page.locator('#personalization-status')).toContainText('No new tastes were added');
+ await expect(page.locator('#personalization-status')).not.toContainText('preferences updated');
+ expect(api.reviews).toHaveLength(1);expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
+});
+
+test('the save-to-learning chain holds one lock and Clear fences a late automatic result',async({page})=>{
+ const api=await setup(page);await expect(page.getByLabel('Review source')).toBeVisible();let held;
+ await page.route('**/api/personalization/analyze',route=>{api.calls.push({p:'/api/personalization/analyze',method:'POST',body:route.request().postDataJSON()});held=route;});
+ await page.getByLabel('Dish name',{exact:true}).fill('Sample soup');await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('I loved the smoky tomato flavor.');
+ await page.locator('#feedback-form button[type=submit]').evaluate(button=>{button.click();button.click();});
+ await expect.poll(()=>!!held).toBe(true);await expect(page.locator('#personalization-status')).toContainText('Review saved. Updating preferences');
+ await expect(page.locator('#feedback-form button[type=submit]')).toBeDisabled();await expect(page.locator('#profile-form button[type=submit]')).toBeDisabled();
+ expect(await page.locator('[data-personalization-control]:not(:disabled)').count()).toBe(0);
+ expect(api.calls.filter(x=>x.p==='/api/feedback'&&x.method==='POST')).toHaveLength(1);
+ const late={revision:api.revision+1,state:structuredClone(api.state),personalization:{...api.persona(),state_revision:api.revision+1,personalization_revision:api.pr+1,preferences:[{...pref(),status:'confirmed'}]}};
+ await page.evaluate(()=>window.dispatchEvent(new Event('forkcast:cleared')));
+ await held.fulfill({json:late}).catch(()=>{});await expect.poll(()=>page.evaluate(()=>ForkCastApp.busy)).toBe(false);
+ await expect(page.locator('#personalization-status')).toHaveText('');await expect(page.locator('#learning-status')).toHaveText('');
+ await expect(page.locator('#retry-preference-update')).toBeHidden();await expect(page.locator('#feedback-list')).not.toContainText('Sample soup');
+ expect(await page.evaluate(()=>ForkCastApp.context.learned_preferences)).toEqual([]);
+ expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
+});
+
+test('editing review notes automatically updates that same review; rating-only notes do not call learning',async({page})=>{
+ const api=await setup(page,{reviews:[review()]});await expect(page.getByRole('button',{name:'Edit review',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Edit review',exact:true}).click();await page.getByLabel('Your notes').fill('I loved the smoky tomato flavor.');await page.getByRole('button',{name:'Save changes',exact:true}).click();
+ await expect(page.locator('#personalization-status')).toContainText('Review saved and preferences updated');
+ expect(api.reviews).toHaveLength(1);expect(api.calls.find(x=>x.p.endsWith('/analyze')).body.review_id).toBe('review-1');
+ await page.getByLabel('Dish name',{exact:true}).fill('Just rated');await page.getByLabel('Your rating').selectOption('5');await page.getByRole('button',{name:'Save meal feedback'}).click();
+ await expect(page.locator('#personalization-status')).toContainText('Add taste details');
+ expect(api.reviews).toHaveLength(2);expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
+});
+
+test('automatic learning is explained before Save and no separate update action is offered',async({page})=>{
+ const api=await setup(page,{reviews:[review()]});await expect(page.getByLabel('Review source')).toBeVisible();
+ await expect(page.locator('#feedback-form .form-footer p')).toContainText('automatically');
+ await expect(page.locator('#feedback-form .form-footer p')).toContainText('unencrypted HTTP');
+ await page.evaluate(()=>location.hash='preferences');
+ await expect(page.getByRole('button',{name:/Update preferences from my reviews|Suggest preferences from my reviews/})).toHaveCount(0);
+ expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(0);
+ expect(api.calls.filter(x=>x.method==='PATCH')).toHaveLength(0);
+});
+
+test('a failed automatic preference update preserves the saved review and retries learning only',async({page})=>{
+ const api=await setup(page,{reviews:[review()],preferences:[{...pref(),status:'confirmed'}]});
+ await expect(page.getByLabel('Review source')).toBeVisible();
+ const fail=async route=>{api.calls.push({p:'/api/personalization/analyze',method:'POST',body:route.request().postDataJSON()});await route.fulfill({status:504,json:{detail:'private provider details must not be displayed'}});};
+ await page.route('**/api/personalization/analyze',fail);
+ await page.getByLabel('Dish name',{exact:true}).fill('Sample soup');await page.getByLabel('Your rating').selectOption('4');await page.getByLabel('Your notes').fill('I loved the smoky tomato flavor.');
+ await page.getByRole('button',{name:'Save meal feedback'}).click();
+ await expect(page.locator('#personalization-status')).toContainText('Review saved, but preferences could not be updated');
+ await expect(page.locator('#personalization-status')).toContainText('took too long');
+ await expect(page.locator('#personalization-status')).not.toContainText('private provider');
+ expect(api.reviews).toHaveLength(2);expect(api.reviews[0].dish).toBe('Sample soup');
+ expect(await page.evaluate(()=>ForkCastApp.context.learned_preferences)).toEqual([{id:'pref-1',term:'smoky tomato',polarity:'like'}]);
+ await expect(page.getByLabel('Your notes')).toHaveValue('');
+ const retry=page.getByRole('button',{name:'Retry preference update',exact:true});await expect(retry).toBeEnabled();
+ await page.unroute('**/api/personalization/analyze',fail);await retry.click();
+ await expect(page.locator('#personalization-status')).toContainText('Preferences updated');
+ await expect(retry).toBeHidden();expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(2);
+ expect(api.calls.filter(x=>x.p==='/api/feedback'&&x.method==='POST')).toHaveLength(1);
+});
+
+
+test('saving a review automatically activates grounded tastes without a Suggest or Confirm click',async({page})=>{
+ const api=await setup(page);await expect(page.getByLabel('Review source')).toBeVisible();
+ await page.evaluate(()=>location.hash='profile');await page.getByLabel('Display name').fill('Unsaved diner');
+ await page.evaluate(()=>location.hash='feedback');
+ await page.getByLabel('Dish name',{exact:true}).fill('Sample tomato soup');
+ await page.getByLabel('Your rating').selectOption('5');await page.getByLabel('Your notes').fill('I loved the smoky tomato flavor.');
+ await page.getByRole('button',{name:'Save meal feedback'}).click();
+ await expect.poll(()=>api.calls.filter(x=>x.p.endsWith('/analyze')).length).toBe(1);
+ expect(api.calls.find(x=>x.p.endsWith('/analyze')).body).toEqual({state_revision:3,personalization_revision:1,apply:true,review_id:api.reviews[0].id});
+ await expect(page.locator('#personalization-status')).toContainText('Review saved and preferences updated');
+ expect(api.calls.filter(x=>x.p==='/api/feedback'&&x.method==='POST')).toHaveLength(1);
+ expect(api.calls.filter(x=>x.method==='PATCH')).toHaveLength(0);
+ expect(await page.evaluate(()=>ForkCastApp.context.learned_preferences)).toEqual([{id:'pref-1',term:'smoky tomato',polarity:'like'}]);
+ await expect(page.locator('#profile-form [name=name]')).toHaveValue('Unsaved diner');
+ await page.evaluate(()=>location.hash='preferences');await expect(page.locator('#confirmed-preferences')).toContainText('smoky tomato');
+ await page.reload();await expect(page.locator('#confirmed-preferences')).toContainText('smoky tomato');
+ expect(api.calls.filter(x=>x.p.endsWith('/analyze'))).toHaveLength(1);
+});

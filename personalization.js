@@ -1,4 +1,4 @@
-/* Explicit, guest-scoped review learning. Reads and meal saves never invoke AI. */
+/* Workspace-scoped learning after explicit review saves; reads never invoke AI. */
 (function () {
   'use strict';
   const app = window.ForkCastApp;
@@ -28,6 +28,11 @@
   const sourceContext = el('p', '', 'muted full'); restaurantLabel.after(sourceContext);
   const submit = form.querySelector('button[type=submit]');
   const button = (text, action) => { const b = el('button', text, 'secondary'); b.type = 'button'; b.dataset.personalizationControl = ''; b.addEventListener('click', () => { if (!app.busy && enabled) action(); }); b.disabled = app.busy; return b; };
+  let pendingLearning = null;
+  const retryLearning = button('Retry preference update', () => {
+    if (pendingLearning) void mutate('/api/personalization/analyze', 'POST', { apply: true, review_id: pendingLearning });
+  });
+  retryLearning.id = 'retry-preference-update'; retryLearning.hidden = true; status.after(retryLearning);
   const cancel = button('Cancel edit', resetEditor); cancel.hidden = true; submit.before(cancel);
   const clearHistory = button('Clear meal history', async () => {
     if (!window.confirm('Delete all meal reviews and preferences derived from them? Your profile, craving, and menu stay saved. This cannot be undone.')) return;
@@ -37,27 +42,23 @@
   let preferenceEditor = null;
   const learningPanel = el('div', undefined, 'panel personalization-panel'); learningPanel.hidden = true;
   const learningStatus = el('p', '', 'muted'); learningStatus.setAttribute('role', 'status'); learningStatus.id = 'learning-status';
-  const learningIntro = el('p', 'Suggest soft tastes from your saved review notes only. No photos or hard-profile rules are sent. This is not model training. Medical, allergy, dietary, and religious inferences are skipped, not added automatically to your profile. Only preferences you confirm are used for future dish matches; they never replace your explicit rules.');
-  const analyze = button('Suggest preferences from my reviews', async () => {
-    if (preferenceEditor) { status.textContent = learningStatus.textContent = 'Save or cancel your preference edit before suggesting again.'; return; }
-    status.textContent = learningStatus.textContent = 'Suggesting from your saved notes… Other writes are paused.';
-    await mutate('/api/personalization/analyze', 'POST', {});
-  });
+  const learningIntro = el('p', 'Saving a review automatically updates food likes and dislikes from your notes. These tastes help future dish matches. You can edit or remove them here. Medical, allergy, dietary, and religious rules stay separate. This is not model training.');
+
   const resetPreferences = button('Reset learned preferences', async () => {
     if (!window.confirm('Reset all suggested and confirmed preferences? Your meal history stays saved.')) return;
     if (await mutate('/api/personalization/preferences', 'DELETE', {})) { preferenceEditor = null; renderPreferences(); }
   });
   const suggested = el('div'); suggested.id = 'suggested-preferences';
   const confirmed = el('div'); confirmed.id = 'confirmed-preferences';
-  const learningPrivacy = el('p', 'Explicit preference suggestions send saved review notes to class services over unencrypted HTTP. Use sample notes only. Do not include private health information or other sensitive details in review notes, even though your hard-profile fields and photos are not sent.', 'safety');
-  learningPanel.append(learningIntro, learningPrivacy, analyze, resetPreferences, learningStatus, el('h2', 'Pending suggestions'), suggested, el('h2', 'Confirmed tastes'), confirmed);
+  const learningPrivacy = el('p', 'Saving a review sends eligible review notes to class services over unencrypted HTTP. Use sample notes only, not private health information. Meal photos and hard-profile fields are not sent for learning.', 'safety');
+  learningPanel.append(learningIntro, learningPrivacy, resetPreferences, learningStatus, el('h2', 'Earlier suggestions'), suggested, el('h2', 'Active learned tastes'), confirmed);
   document.querySelector('#view-preferences .lede').after(learningPanel);
   function renderPreferences() {
     if (preferenceEditor) return; // Keep original fields and base versions across read-only refreshes.
     suggested.replaceChildren(); confirmed.replaceChildren();
     for (const pref of persona?.preferences || []) {
       const card = el('article', undefined, 'preference-entry');
-      card.append(el('h3', `${pref.polarity === 'like' ? 'Like' : 'Avoid'} · ${pref.term}`), el('small', pref.origin === 'user_edited' ? 'Edited by you · based on review evidence' : 'AI suggestion · based on review evidence'));
+      card.append(el('h3', `${pref.polarity === 'like' ? 'Like' : 'Avoid'} · ${pref.term}`), el('small', pref.origin === 'user_edited' ? 'Edited by you · based on review evidence' : pref.status === 'confirmed' ? 'Learned from your review notes' : 'Earlier suggestion · based on review evidence'));
       for (const evidence of pref.evidence) {
         const review = persona.reviews.find(r => r.id === evidence.review_id);
         card.append(el('blockquote', evidence.quote));
@@ -83,8 +84,8 @@
       }));
       (pref.status === 'confirmed' ? confirmed : suggested).append(card);
     }
-    if (!suggested.children.length) suggested.append(el('p', 'No pending suggestions. Saving a review does not run AI.', 'muted'));
-    if (!confirmed.children.length) confirmed.append(el('p', 'No confirmed tastes yet.', 'muted'));
+    if (!suggested.children.length) suggested.append(el('p', 'No earlier suggestions to review.', 'muted'));
+    if (!confirmed.children.length) confirmed.append(el('p', 'No learned tastes yet. Describe what you liked or disliked in a meal review.', 'muted'));
   }
   function versions() { return { state_revision: app.revision, personalization_revision: persona.personalization_revision }; }
   function publishContext() {
@@ -130,7 +131,7 @@
     form.elements.dish.value = review.dish; form.elements.rating.value = String(review.rating); form.elements.notes.value = review.notes; restaurant.value = review.restaurant_name;
     source.value = review.origin === 'menu' ? 'menu' : 'manual'; source.disabled = true; itemLabel.hidden = true;
     form.elements.dish.readOnly = review.origin === 'menu'; restaurant.readOnly = review.origin === 'menu';
-    sourceContext.textContent = 'Editing or deleting a review removes preferences derived from it. Suggest again explicitly if needed.';
+    sourceContext.textContent = 'Saving changes updates the tastes learned from this review. Deleting it removes those tastes.';
     if (retainedPhoto && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(retainedPhoto)) { const preview = document.getElementById('meal-photo-preview'); preview.src = retainedPhoto; preview.hidden = false; document.getElementById('remove-meal-photo').hidden = false; }
     cancel.hidden = false; submit.textContent = 'Save changes'; location.hash = 'feedback'; form.elements.notes.focus();
   }
@@ -153,6 +154,12 @@
       window.ForkCastAuth?.requireReload?.(response.status);
       if (!response.ok) {
         const messages = { 404: 'Preference learning is not available on this server.', 409: 'Data changed in another tab. Reload before saving; your input is still here.', 403: 'Guest session expired. Reload before saving.', 413: 'Workspace is too large. Your photo and input are still here. Remove a photo and retry.', 422: 'Check field lengths, rating, and preference limits (50 total, 20 confirmed). Your input is still here.' };
+        if (path === '/api/personalization/analyze') Object.assign(messages, {
+          429: 'Another AI request is running. Wait for it to finish, then retry.',
+          502: 'The preference service returned an unusable result. Please retry.',
+          503: 'The preference service is unavailable. Please try again later.',
+          504: 'The preference service took too long. Please retry.'
+        });
         const error = Error(messages[response.status] || 'Request failed. Your input is still here.'); error.status = response.status; throw error;
       }
       let value;
@@ -192,7 +199,19 @@
       if (previousContext !== JSON.stringify(window.ForkCastPersonalization.confirmedContext)) publishContext();
     } catch (error) { if (version === epoch && sequence === readSequence) status.textContent = error.message; }
   }
-  async function mutate(path, method, fields, versions) {
+  function acceptMutation(envelope) {
+    const next = validPersona(envelope.personalization);
+    if (!envelope.state || !envelope.state.profile || typeof envelope.state.profile !== 'object' || Array.isArray(envelope.state.profile) || typeof envelope.state.mood !== 'string' || typeof envelope.state.craving !== 'string' || typeof envelope.state.menuUrl !== 'string' || !Array.isArray(envelope.state.feedback) || !Number.isSafeInteger(envelope.revision) || envelope.revision < 0 || envelope.revision !== next.state_revision) throw Error('The server returned invalid saved data. Your input is still here.');
+    const previous = persona;
+    persona = next; applying = true;
+    try { app.acceptExternalState(envelope); } catch (error) { persona = previous; throw error; } finally { applying = false; }
+    if (pendingLearning && !next.reviews.some(review => review.id === pendingLearning)) {
+      pendingLearning = null; retryLearning.hidden = true;
+    }
+    renderReviews(); renderPreferences();
+    return next;
+  }
+  async function mutate(path, method, fields, baseVersions, options = {}) {
     if (!enabled || app.busy) return false;
     if (reviewBase && path.startsWith('/api/personalization/')) {
       status.textContent = learningStatus.textContent = 'Save or cancel your meal review before changing learned preferences. Your original review revision is preserved.';
@@ -201,17 +220,45 @@
     const version = epoch; ++readSequence;
     try {
       return await app.withServerOperation(async () => {
-        const envelope = await request(path, method, { ...fields, ...(versions || { state_revision: app.revision, personalization_revision: persona.personalization_revision }) });
+        const previousReviewIds = new Set(persona.reviews.map(review => review.id));
+        const envelope = await request(path, method, { ...fields, ...(baseVersions || versions()) });
         if (version !== epoch) return false;
-        const next = validPersona(envelope.personalization);
-        // Validate the legacy envelope before publishing any derived context.
-        if (!envelope.state || !envelope.state.profile || typeof envelope.state.profile !== 'object' || Array.isArray(envelope.state.profile) || typeof envelope.state.mood !== 'string' || typeof envelope.state.craving !== 'string' || typeof envelope.state.menuUrl !== 'string' || !Array.isArray(envelope.state.feedback) || !Number.isSafeInteger(envelope.revision) || envelope.revision < 0 || envelope.revision !== next.state_revision) throw Error('The server returned invalid saved data. Your input is still here.');
-        const previous = persona;
-        persona = next; applying = true;
-        try { app.acceptExternalState(envelope); } catch (error) { persona = previous; throw error; } finally { applying = false; }
-        status.textContent = learningStatus.textContent = 'Saved to this guest workspace.'; renderReviews(); renderPreferences(); return true;
+        const next = acceptMutation(envelope);
+        status.textContent = learningStatus.textContent = 'Saved to this workspace.';
+        if (path === '/api/personalization/analyze') {
+          pendingLearning = null; retryLearning.hidden = true;
+          status.textContent = learningStatus.textContent = learningOutcome(fields.review_id, false);
+        }
+        if (options.learnReview) {
+          const savedReview = method === 'POST'
+            ? next.reviews.find(review => !previousReviewIds.has(review.id))
+            : next.reviews.find(review => review.id === decodeURIComponent(path.split('/').at(-1)));
+          resetEditor(); pendingLearning = null; retryLearning.hidden = true;
+          if (savedReview?.notes.trim()) {
+            status.textContent = learningStatus.textContent = 'Review saved. Updating preferences…';
+            try {
+              const learned = await request('/api/personalization/analyze', 'POST', { ...versions(), apply: true, review_id: savedReview.id });
+              if (version !== epoch) return false;
+              acceptMutation(learned);
+              status.textContent = learningStatus.textContent = learningOutcome(savedReview.id, true);
+            } catch (error) {
+              if (version === epoch) {
+                status.textContent = learningStatus.textContent = `Review saved, but preferences could not be updated. ${error.message}`;
+                if ([429, 502, 503, 504].includes(error.status)) {
+                  pendingLearning = savedReview.id; retryLearning.hidden = false;
+                }
+              }
+            }
+          } else status.textContent = learningStatus.textContent = 'Review saved. Add taste details in your notes to update preferences.';
+        }
+        return true;
       });
     } catch (error) { if (version === epoch) status.textContent = learningStatus.textContent = error.message; return false; }
+  }
+  function learningOutcome(reviewId, afterSave) {
+    const active = persona.preferences.some(pref => pref.status === 'confirmed' && pref.evidence.some(item => item.review_id === reviewId));
+    if (active) return afterSave ? 'Review saved and preferences updated.' : 'Preferences updated.';
+    return 'Review saved. No new tastes were added from these notes. Only non-sensitive food preferences can be learned.';
   }
   form.addEventListener('submit', async event => {
     if (!enabled) return;
@@ -227,7 +274,7 @@
       Object.assign(fields, linked);
     }
     if (editing?.origin === 'menu') { fields.dish = editing.dish; fields.restaurant_name = editing.restaurant_name; }
-    if (await mutate(editing ? `/api/feedback/${encodeURIComponent(editing.id)}` : '/api/feedback', editing ? 'PATCH' : 'POST', fields, reviewBase)) resetEditor();
+    await mutate(editing ? `/api/feedback/${encodeURIComponent(editing.id)}` : '/api/feedback', editing ? 'PATCH' : 'POST', fields, reviewBase, { learnReview: true });
   });
   window.addEventListener('forkcast:saved', () => { if (!applying) { void refresh(); if (enabled) void refreshMenu(); } });
   window.addEventListener('forkcast:lock', () => {
@@ -250,7 +297,7 @@
   window.addEventListener('forkcast:cleared', () => {
     epoch++; readSequence++; menuSequence++;
     controllers.forEach(c => c.abort()); controllers.clear();
-    menu = null; menuRevision = null; preferenceEditor = null;
+    menu = null; menuRevision = null; preferenceEditor = null; pendingLearning = null; retryLearning.hidden = true;
     persona = { state_revision: app.revision, personalization_revision: 0, reviews: [], preferences: [] };
     resetEditor(); itemSelect.replaceChildren(new Option('Choose a saved dish', ''));
     renderReviews(); renderPreferences(); status.textContent = ''; learningStatus.textContent = '';

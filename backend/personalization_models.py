@@ -9,6 +9,10 @@ class PersonalizationVersion(StrictModel):
     state_revision: Revision
     personalization_revision: Revision
 
+class AnalyzePreferences(PersonalizationVersion):
+    apply: bool = False
+    review_id: Identifier | None = None
+
 class ReviewFields(PersonalizationVersion):
     dish: Annotated[str, Field(max_length=200)]
     restaurant_name: Annotated[str, Field(max_length=200)] = ''

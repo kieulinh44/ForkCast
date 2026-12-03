@@ -34,7 +34,7 @@ def create_app(settings=None):
     def health():
         with connection(settings) as db:
             db.execute('SELECT id FROM guests LIMIT 1').fetchall()
-        return {'ok': True, 'database': {'ok': True, 'schema_version': 5}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': True, 'accounts': True}, 'recommendation_service': settings.recommendation_service}
+        return {'ok': True, 'database': {'ok': True, 'schema_version': 5}, 'services': {name: {'configured': getattr(settings, name).configured} for name in ('text', 'vision')}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': True, 'accounts': True}, 'recommendation_service': settings.recommendation_service, 'personalization_service': settings.personalization_service}
 
     @app.get('/api/state')
     def read_state(request: Request):
@@ -107,9 +107,9 @@ def create_app(settings=None):
 
     @app.post('/api/personalization/analyze')
     async def analyze_preferences(request: Request):
-        from .personalization_models import PersonalizationVersion
+        from .personalization_models import AnalyzePreferences
         from .personalization import analyze
-        body = await parse_write(request, PersonalizationVersion)
+        body = await parse_write(request, AnalyzePreferences)
         return await run_in_threadpool(analyze, settings, request_workspace(request), body, getattr(app.state, 'model_transport', None))
 
     @app.patch('/api/personalization/preferences/{preference_id}')
