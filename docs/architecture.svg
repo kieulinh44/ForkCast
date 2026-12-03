@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title desc">
+  <title id="title">ForkCast architecture</title>
+  <desc id="desc">Restaurant menu sources flow through bounded preparation and Qwen or DeepSeek extraction into a reviewed SQLite menu, then the configured recommendation service produces grounded recommendations.</desc>
+  <defs><style>text{font-family:Arial,sans-serif;fill:#213d62}.box{fill:#fffaf0;stroke:#213d62;stroke-width:2}.ai{fill:#f7dfae;stroke:#ad371e;stroke-width:2}.data{fill:#e9efd9;stroke:#4b6542;stroke-width:2}.arrow{stroke:#ad371e;stroke-width:3;fill:none;marker-end:url(#m)}</style><marker id="m" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ad371e"/></marker></defs>
+  <rect width="1200" height="620" fill="#fff0cf"/>
+  <text x="60" y="55" font-size="30" font-weight="700">ForkCast architecture</text>
+  <text x="60" y="85" font-size="16">Bounded source extraction → reviewed menu → grounded recommendations</text>
+  <rect class="box" x="60" y="140" width="210" height="190" rx="12"/><text x="85" y="175" font-size="20" font-weight="700">Menu sources</text><text x="85" y="215" font-size="16">Photo</text><text x="85" y="245" font-size="16">Public HTML/link</text><text x="85" y="275" font-size="16">Selectable PDF</text><text x="85" y="305" font-size="16">Manual entry</text>
+  <rect class="box" x="345" y="140" width="220" height="190" rx="12"/><text x="370" y="175" font-size="20" font-weight="700">Preparation</text><text x="370" y="215" font-size="15">Validate type and size</text><text x="370" y="245" font-size="15">Extract text or resize image</text><text x="370" y="275" font-size="15">Bound pages and batches</text><text x="370" y="305" font-size="15">Keep source evidence</text>
+  <rect class="ai" x="640" y="125" width="210" height="90" rx="12"/><text x="675" y="160" font-size="19" font-weight="700">Qwen Vision</text><text x="675" y="190" font-size="14">Photo extraction</text>
+  <rect class="ai" x="640" y="245" width="210" height="90" rx="12"/><text x="675" y="280" font-size="19" font-weight="700">DeepSeek Text</text><text x="675" y="310" font-size="14">Text/PDF extraction</text>
+  <rect class="data" x="915" y="140" width="220" height="190" rx="12"/><text x="945" y="175" font-size="20" font-weight="700">Reviewed menu</text><text x="945" y="215" font-size="15">Editable catalog</text><text x="945" y="245" font-size="15">Prices/currency</text><text x="945" y="275" font-size="15">Source evidence</text><text x="945" y="305" font-size="15">SQLite workspace</text>
+  <path class="arrow" d="M270 235 H345"/><path class="arrow" d="M565 205 H640"/><path class="arrow" d="M565 275 H640"/><path class="arrow" d="M850 170 H915"/><path class="arrow" d="M850 290 H915"/>
+  <rect class="box" x="345" y="430" width="220" height="105" rx="12"/><text x="375" y="465" font-size="19" font-weight="700">User review gate</text><text x="375" y="495" font-size="14">Correct, add, remove</text><text x="375" y="518" font-size="14">Save before ranking</text>
+  <rect class="ai" x="640" y="430" width="210" height="105" rx="12"/><text x="685" y="465" font-size="19" font-weight="700">Ranking</text><text x="685" y="495" font-size="14">Craving + preferences</text><text x="685" y="518" font-size="14">Budget + restrictions</text>
+  <rect class="data" x="915" y="430" width="220" height="105" rx="12"/><text x="955" y="465" font-size="19" font-weight="700">Recommendations</text><text x="955" y="495" font-size="14">2–3 menu dishes</text><text x="955" y="518" font-size="14">Reasons + evidence</text>
+  <path class="arrow" d="M1025 330 V430"/><path class="arrow" d="M565 482 H640"/><path class="arrow" d="M850 482 H915"/>
+  <text x="60" y="585" font-size="14">Python/FastAPI · SQLite · responsive HTML/CSS/JS · class-hosted Qwen and DeepSeek endpoints</text>
+</svg>
