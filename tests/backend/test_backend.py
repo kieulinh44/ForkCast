@@ -10,7 +10,7 @@ def test_health(tmp_path):
     client = TestClient(create_app(Settings(db_path=tmp_path / 'state.db')))
     response = client.get('/api/health')
     assert response.status_code == 200
-    assert response.json() == {'ok': True, 'database': {'ok': True, 'schema_version': 5}, 'services': {'text': {'configured': False}, 'vision': {'configured': False}}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': True, 'accounts': True}, 'recommendation_service': 'text'}
+    assert response.json() == {'ok': True, 'database': {'ok': True, 'schema_version': 5}, 'services': {'text': {'configured': False}, 'vision': {'configured': False}}, 'features': {'menu_import': True, 'menu_extraction': True, 'recommendations': True, 'preference_learning': True, 'accounts': True}, 'recommendation_service': 'text', 'personalization_service': 'text'}
     assert not client.cookies
 
 

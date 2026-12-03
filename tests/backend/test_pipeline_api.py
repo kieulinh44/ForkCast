@@ -29,6 +29,19 @@ def put(api, menu=MENU, version=VERSION):
     assert r.status_code == 200,r.text
     return r.json()
 
+
+
+def test_photo_price_after_calorie_count_is_recovered(api):
+    def respond(request):
+        return response(request, {'restaurant_name':'Southern Cafe','currency':'USD','items':[
+            {'name':'Biscuit and Gravy','description':'Southern-style toasted biscuit smothered in house-made rosemary sausage gravy, served with two sunny-side up cage-free eggs. 860 cal 13.75','price':None,'price_note':''}
+        ]})
+    api.app.state.model_transport = httpx.MockTransport(respond)
+    result = api.post('/api/menu/extract', headers=HEADERS, json={**VERSION, 'image_data':red_png()})
+    assert result.status_code == 200, result.text
+    assert result.json()['menu']['items'][0]['price'] == 13.75
+
+
 def test_recommendation_grounding_persistence_and_context_invalidation(api):
     calls = []
     def respond(request):
@@ -155,7 +168,7 @@ def test_extraction_replacement_invalidates_reviews_and_uses_server_ids(api):
     assert value['menu']['source'] == 'photo'
     assert api.post('/api/recommendations',headers=HEADERS,json={'state_revision':0,'menu_revision':2}).status_code == 409
     assert len(captured) == 1
-    assert captured[0]['max_tokens'] == 4096
+    assert captured[0]['max_tokens'] == 16384
     assert captured[0]['messages'][1]['content'][1]['image_url']['url'] == red_png()
     system = captured[0]['messages'][0]['content'].lower()
     assert 'infer' in system and 'visible' in system and 'untrusted' in system

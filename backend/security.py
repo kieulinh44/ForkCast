@@ -22,7 +22,7 @@ class SecurityMiddleware:
                 message['headers'] = headers
             await send(message)
 
-        limit = UPLOAD_BODY if scope['path'] == '/api/menu/import-upload' else MAX_BODY
+        limit = 30 * 1024 * 1024 if scope['path'] == '/api/menu/extract' else UPLOAD_BODY if scope['path'] == '/api/menu/import-upload' else MAX_BODY
         body = bytearray()
         while True:
             message = await receive()
