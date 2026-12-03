@@ -10,7 +10,7 @@ The intended flow is **Cravings → Restaurant menu → Dish recommendations**. 
 
 ## Implementation status
 
-ForkCast currently supports the Cravings → Restaurant menu → Dish recommendations flow. The application includes photo extraction, public menu-link importing, selectable-text PDF support behind public links, manual entry, editable menu review, grounded recommendations, saved guest workspaces, meal reviews, preference learning, optional accounts, and the temporary classroom demo. Known limits and service availability are documented below; configured AI services are not guaranteed to be reachable at every moment.
+ForkCast currently supports the Cravings → Restaurant menu → Dish recommendations flow. The application includes photo extraction, public menu-link importing, linked menu-document parsing, manual entry, editable menu review, grounded recommendations, saved guest workspaces, meal reviews, preference learning, optional accounts, and the temporary classroom demo. Known limits and service availability are documented below; configured AI services are not guaranteed to be reachable at every moment.
 
 ## README report and submission documentation
 
