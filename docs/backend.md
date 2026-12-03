@@ -23,31 +23,40 @@ Primary security/API references: OWASP Password Storage and Session Management c
 
 ## Fresh clone / local development
 
-Use Python 3.11 or newer (verified here with Python 3.12) and `uv`. From the repository root:
+Use **Python 3.12** and `uv` from the repository root. The canonical workflow is documented in [team setup](team-setup.md); it is distinct from advanced direct Uvicorn/Docker startup.
 
 ```sh
 uv venv --python 3.12 .venv
-uv pip sync requirements-dev.txt
-# Only if .env does not already exist; never overwrite an existing configuration:
-cp -n .env.example .env
-chmod 600 .env
-.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8014 --workers 1 --no-access-log
+uv pip sync --python .venv/bin/python requirements-dev.txt
+# Obtain .env.team.example privately from the team lead; put it at repo root.
+.venv/bin/python scripts/team_setup.py init
+# Fill assigned API keys privately in .env.
+.venv/bin/python scripts/team_setup.py check
+.venv/bin/python scripts/team_setup.py start
 ```
+
+Windows: substitute `.venv\Scripts\python.exe` for `.venv/bin/python`, including `--python` in dependency sync. `npm start` invokes `python scripts/team_setup.py start`; activate the correct virtual environment first. `start --port 18015` selects an alternative test port. Normal start is foreground loopback `127.0.0.1:8014`, one worker, no access log.
+
+`init` prefers the ignored private template, falling back to the blank public `.env.example`, and **never overwrites existing `.env`**. Existing users keep their file; manually correct only flagged URLs/models against the private template and supply missing assigned keys privately. The private template is not available on GitHub. The helper does not rewrite existing `.env` bytes.
+
+The offline checker validates actual Python minor 3.12, installed production pins from `requirements.txt`, all six service values, and both URL/model identities against credential-free hashes in `config/team-environment.json`. It rejects conflicting process overrides for those six variables, including blank overrides. Keys are account-specific, not hashed/published. Diagnostics hide values and report variable names. No network, model or database calls occur; a pass does not establish inference availability, authorization or key correctness.
+
+Team start applies manifest `local_defaults` to its child process, overriding old defaults non-destructively and reporting overridden names: recommendation and personalization selectors are `vision` (text-only input), Secure cookies and insecure LAN are false, and hosts use the local/test allowlist `localhost,127.0.0.1,testserver`. Website/PDF text remains TEXT; photo extraction remains VISION. No text-endpoint repair or automatic fallback is introduced. Existing database/account behavior is unchanged.
 
 Open `http://127.0.0.1:8014`. Opening the UI or health endpoint does not call either AI service. `backend.main.create_app(settings=None)` supports isolated test settings; `backend.main:app` is the ASGI entry point. No Hermes configuration or installed user tools are needed by the application.
 
 `requirements.txt` and `requirements-dev.txt` contain resolved pins, including transitive dependencies. To intentionally refresh them:
 
 ```sh
-uv pip compile requirements.in --python-version 3.11 -o requirements.txt
-uv pip compile requirements-dev.in --python-version 3.11 -o requirements-dev.txt
-uv pip sync requirements-dev.txt
-uv pip check
+uv pip compile requirements.in --python-version 3.12 -o requirements.txt
+uv pip compile requirements-dev.in --python-version 3.12 -o requirements-dev.txt
+uv pip sync --python .venv/bin/python requirements-dev.txt
+uv pip check --python .venv/bin/python
 ```
 
 ## Configuration
 
-Root `.env` is read without changing the process environment. Process environment values take precedence. Never commit `.env`, copy secrets into JavaScript, pass keys in query parameters, or embed them in Docker layers.
+**Advanced manual mode (direct Uvicorn/Docker/`Settings.from_env`):** root `.env` is read without changing the process environment; process values take precedence and absent selectors default to `text`. The table below describes these low-level defaults, not canonical team start. Team start instead validates the six private service settings and explicitly applies shared manifest defaults as described above. For manual selector commands, see the README; these bypass the team checker/defaults. Never commit `.env`, copy secrets into JavaScript, pass keys in query parameters, or embed them in Docker layers.
 
 | Name | Default / purpose |
 | --- | --- |
@@ -56,6 +65,9 @@ Root `.env` is read without changing the process environment. Process environmen
 | `FORKCAST_ALLOWED_HOSTS` | `localhost,127.0.0.1,testserver`; exact public hostname(s) must be added for deployment. Do not use `*`. |
 | `FORKCAST_TEXT_BASE_URL`, `FORKCAST_TEXT_API_KEY`, `FORKCAST_TEXT_MODEL` | All three required to mark text configured. API root, typically including `/v1`; no hardcoded service address/key/model. |
 | `FORKCAST_VISION_BASE_URL`, `FORKCAST_VISION_API_KEY`, `FORKCAST_VISION_MODEL` | Parallel vision settings. |
+| `FORKCAST_RECOMMENDATION_SERVICE` | Manual default `text`; explicit `text` or `vision` for all saved-menu sources. Team start sets `vision`; vision ranking receives text only. |
+| `FORKCAST_PERSONALIZATION_SERVICE` | Manual default `text`; explicit `text` or `vision` for eligible review notes. Team start sets `vision`; no photos or automatic provider fallback. |
+| `FORKCAST_ALLOW_INSECURE_LAN` | `false`; trusted-LAN testing is separate from canonical loopback-only start. |
 
 `configured` means configuration is present, **not that networking, authorization, the model, or inference works**. Secrets and service addresses are never returned by health.
 
@@ -76,7 +88,7 @@ SQLite uses WAL, a 1-second busy timeout, parameterized SQL, version-one migrati
 
 Static serving is allowlisted to index, the frontend JS/CSS, and root `assets/*.svg` files. It never mounts the repository, `.env`, database, source, tests, or docs. API responses are no-store; security headers include CSP (same-origin external scripts only), nosniff, frame denial, and no-referrer.
 
-## On-demand endpoint checks
+## On-demand live endpoint checks (not team setup check)
 
 ```sh
 .venv/bin/python -m backend.check_endpoints
@@ -152,7 +164,7 @@ Readable HTML/plain text and text PDFs are extracted with the text service using
 
 Per-guest model locking covers fetch, parsing and inference, plus a two-slot global import cap. No database transaction remains open during this work. Final revision checks reject results after another tab saves or clears. Class model/website failures remain sanitized and do not erase a saved menu. Health advertises import support but never fetches websites or calls models. Browser-only preview retains save/open/remove links without importing.
 
-These are local single-worker controls, not a public production abuse-management system. Do not deploy without the existing HTTPS/session/persistent-storage controls and further resource/rate controls. Scanned PDFs, login/CAPTCHA and JavaScript-only websites require direct readable URLs or the existing photo/manual fallback. Run `uv pip sync requirements-dev.txt` after pulling this checkpoint so the PDF dependency is installed.
+These are local single-worker controls, not a public production abuse-management system. Do not deploy without the existing HTTPS/session/persistent-storage controls and further resource/rate controls. Scanned PDFs, login/CAPTCHA and JavaScript-only websites require direct readable URLs or the existing photo/manual fallback. Run `uv pip sync --python .venv/bin/python requirements-dev.txt` after pulling this checkpoint so the PDF dependency is installed.
 
 
 ## Large-menu jobs and compact review
@@ -174,7 +186,7 @@ Schema 4 adds a foreign-key-cascaded `personalization` table with guest-owned ca
 
 See `docs/step-4-contract.md` for endpoint payloads and lifecycle. All new mutations check both guest-state and personalization revisions. Linked review creation additionally checks the current reviewed menu revision/item; client-supplied provenance is not accepted. Review edits/deletes invalidate derived tastes. Reset preferences preserves reviews; clearing history removes its derived tastes. Clear-all, expiry, model failure and stale responses cannot resurrect deleted journal data.
 
-Explicit analysis sends only bounded eligible saved note text to the existing text service, never meal photos or hard-profile fields. Proposed terms and evidence must be literal source substrings tied to provided review IDs. Sensitive-context checks apply to the complete originating note, not just a model-chosen excerpt. Pending suggestions do not affect ranking. Explicit confirmation/editing updates the active taste context; likes/avoidance remain soft and do not override deterministic explicit restrictions.
+Current review saves automatically analyze that one saved review and activate grounded soft tastes after persistence; there is no separate Suggest/Confirm click. A failure preserves the saved review and an explicit retry performs learning only. Analysis sends bounded eligible saved note text to the explicitly selected personalization service (vision with text-only input in team start), never meal photos or hard-profile fields. Page loads, profile saves, review deletion and reset do not call AI. Proposed terms and evidence must be literal source substrings tied to provided review IDs. Sensitive-context checks apply to the complete originating note, not just a model-chosen excerpt. Legacy pending suggestions do not affect ranking. Active tastes retain the internal confirmed status for compatibility, not as a claim of manual approval; editing/removing tastes remains available; likes/avoidance remain soft and do not override deterministic explicit restrictions.
 
 Model work is guarded per guest, bounded and outside database transactions; the original versions are rechecked before persisting late results. Lazy legacy initialization must be atomic with its guest snapshot, including concurrent first reads, clear and legacy replacement. Backend health now reports schema 4 and implemented preference learning, not live model availability. The public JavaScript module is allowlisted; backend sources and stored data remain private.
 

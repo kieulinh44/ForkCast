@@ -169,6 +169,7 @@ def test_extraction_replacement_invalidates_reviews_and_uses_server_ids(api):
     assert api.post('/api/recommendations',headers=HEADERS,json={'state_revision':0,'menu_revision':2}).status_code == 409
     assert len(captured) == 1
     assert captured[0]['max_tokens'] == 16384
+    assert captured[0]['reasoning_effort'] == 'none'
     assert captured[0]['messages'][1]['content'][1]['image_url']['url'] == red_png()
     system = captured[0]['messages'][0]['content'].lower()
     assert 'infer' in system and 'visible' in system and 'untrusted' in system

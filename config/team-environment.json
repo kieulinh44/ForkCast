@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "profile": "team-local-v1",
+  "python": "3.12",
+  "services": {
+    "text": {
+      "identity_sha256": "f3a003b8399bd5a2192997dc1697dd912701a09283533a70ff0acdeff57b63ce"
+    },
+    "vision": {
+      "identity_sha256": "39c210105ae01ebf8706b26c5b60a212e2da92e71409a8337875c8a2b8899169"
+    }
+  },
+  "local_defaults": {
+    "FORKCAST_RECOMMENDATION_SERVICE": "vision",
+    "FORKCAST_PERSONALIZATION_SERVICE": "vision",
+    "FORKCAST_SECURE_COOKIE": "false",
+    "FORKCAST_ALLOW_INSECURE_LAN": "false",
+    "FORKCAST_ALLOWED_HOSTS": "localhost,127.0.0.1,testserver"
+  }
+}

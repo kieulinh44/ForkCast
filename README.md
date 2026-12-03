@@ -83,7 +83,7 @@ The restaurant-menu screen keeps up to 50 saved links, each with its own full UR
 
 **Limits:** the background path allows up to 10 MiB per document, 30 selectable-text PDF pages, 250,000 source-text characters and 60 extraction batches. A finished import describes the selected source, not a guarantee of every dish on a whole restaurant website. Photo extraction and the compatible legacy synchronous endpoint retain their 40-dish limit; verify all values against the source. No login/CAPTCHA bypass, JavaScript execution, cross-origin crawling, scanned-PDF OCR, or support guarantee for every restaurant site. Paste a third-party menu URL directly, or use photo/manual entry. Account identity works only on the same backend/database; public shared hosting is not configured.
 
-The existing class **DeepSeek text** and **Qwen vision** services are configured server-side and have passed synthetic local inference checks. Analyze photo with AI sends only the resized menu image to Qwen; Read menu from link fetches only public documents and sends extracted website/PDF text to DeepSeek (or a directly linked menu image to Qwen). Generate recommendations sends saved profile/craving and reviewed-menu data as text to the explicitly selected recommendation service (DeepSeek by default, or the existing Qwen endpoint when configured as described below). These are explicit actions, never automatic page-load or preference-save requests. Availability can change; use the on-demand checker below. A configured status is not a live service check. The class services use unencrypted HTTP: use sample data, never sensitive dietary details or private photos.
+The existing class **DeepSeek text** and **Qwen vision** services are configured server-side and have passed synthetic local inference checks. Analyze photo with AI sends only the resized menu image to Qwen; Read menu from link fetches only public documents and sends extracted website/PDF text to DeepSeek (or a directly linked menu image to Qwen). Generate recommendations sends saved profile/craving and reviewed-menu data as text to the explicitly selected recommendation service (vision in canonical team start; text in low-level manual mode unless explicitly selected otherwise). These are explicit actions, never automatic page-load or preference-save requests. Availability can change; use the on-demand checker below. A configured status is not a live service check. The class services use unencrypted HTTP: use sample data, never sensitive dietary details or private photos.
 
 **Review learning:** meal reviews can link to a saved-menu dish with a server-owned restaurant/menu snapshot, or be entered manually. Saving a new or edited review first saves it, then automatically updates active food likes/dislikes from that review's eligible notes—no separate Suggest or Confirm click. Only grounded tastes and their supporting quotes enter future ranking. You can edit, delete, or reset them; explicit allergies/dietary/religious rules always stay separate and take priority. Empty notes/rating-only reviews do not trigger learning; sensitive notes are excluded server-side. If learning fails, the review stays saved and a retry retries only learning, not review creation. There is no separate Update preferences button. Re-save an older review on Meal history to analyze its notes again. Page loads, profile saves, deleting reviews and resetting preferences never trigger AI. This is saved-context personalization, not model training. Eligible notes go to class services over unencrypted HTTP; use sample notes only.
 
@@ -95,28 +95,37 @@ The Account panel provides Sign in/Create account options, Show/Hide password an
 
 ## Run the actual app locally
 
-Use Python 3.11+ (verified with 3.12) and `uv`, from the repository root:
+Use **Python 3.12** (also specified in `.python-version`) and `uv`, from the repository root. Follow the [team setup guide](docs/team-setup.md) for the shared configuration, Windows commands, and troubleshooting.
 
 ```sh
 uv venv --python 3.12 .venv
-uv pip sync requirements-dev.txt
+uv pip sync --python .venv/bin/python requirements-dev.txt
 ```
 
-If you do not already have `.env`, copy `.env.example` to `.env` and fill the course credentials privately. **Do not overwrite an existing `.env`.** Empty service credentials do not prevent storage/the website from running; System status will show them as not configured. The app reads `.env` itself; no Hermes installation or shell sourcing is required.
+Obtain **`.env.team.example` privately from the team lead** and place it at the repository root. It contains the common service URLs/models but blank API keys; it is ignored and cannot be downloaded from GitHub. Then:
 
 ```sh
-.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8014 --workers 1 --no-access-log
+.venv/bin/python scripts/team_setup.py init
+# Fill your assigned API keys in .env privately, then:
+.venv/bin/python scripts/team_setup.py check
+.venv/bin/python scripts/team_setup.py start
 ```
+
+`init` never overwrites an existing `.env`; without the private template it uses the blank public `.env.example`, which is not sufficient for the team check. **Existing installations keep `.env`**: correct only URLs/models flagged by the checker against the private template, and fill missing assigned keys privately. The helper never rewrites existing `.env` bytes.
+
+The offline checker validates Python 3.12, installed production pins, six required service values, and URL/model identities against the public credential-free hash manifest. It rejects conflicting process overrides (including blank ones) and reports variable names, not their values. Keys may differ by assigned account; they are neither hashed nor published. This checks configuration identity, **not provider availability, authorization, or key correctness**; it makes no network/model/database calls.
+
+Canonical team start applies the manifest's shared local defaults: **recommendations and review learning use `vision` with text-only messages**, Secure cookies and insecure LAN access are disabled, and allowed hosts use the local/test allowlist `localhost,127.0.0.1,testserver`. Old selector/default values are overridden for this child process only; overridden setting names are reported. Website/PDF text still uses TEXT and photo extraction still uses VISION. This does not repair a stalled text endpoint or add provider fallback. `start` runs in the foreground on `127.0.0.1:8014`, with one worker and no access log; use `start --port 18015` for an alternative test port.
 
 Open `http://127.0.0.1:8014`. The server creates `data/forkcast.sqlite3` and transactionally upgrades older databases to schema 5, preserving guest state, menus, jobs and personalization while adding account/session/rate-limit tables. Back up an existing database before upgrades. Stop with Ctrl+C in its terminal. Keep the database and the same browser/hostname to retain the same guest data across restarts.
 
-On Windows use `.venv\Scripts\python.exe` in place of `.venv/bin/python`. `npm start` is an alternative after activating the Python environment. This is local development, not a public production deployment.
+On Windows use `.venv\Scripts\python.exe` in place of `.venv/bin/python`, including the dependency-sync interpreter. `npm start` runs `python scripts/team_setup.py start` and requires the correct Python 3.12 virtual environment to be activated. This is local development, not a public production deployment.
 
-### Choose the recommendation service explicitly
+### Advanced manual mode: choose the recommendation service explicitly
 
-Ranking always uses the **saved, reviewed menu records**. It never reopens the original JPG/PDF, refetches the menu website, or chooses a model based on the upload format. `FORKCAST_RECOMMENDATION_SERVICE` selects one configured class endpoint for all menu sources: `text` (default, `FORKCAST_TEXT_*`) or `vision` (`FORKCAST_VISION_*`, used with **text-only messages**, no image). Other values fail configuration validation. Photo reading and public-document extraction keep their existing routing. Preference learning has its own explicit selector below.
+Ranking always uses the **saved, reviewed menu records**. It never reopens the original JPG/PDF, refetches the menu website, or chooses a model based on the upload format. `FORKCAST_RECOMMENDATION_SERVICE` selects one configured class endpoint for all menu sources: `text` (low-level Settings/direct Uvicorn/Docker default, `FORKCAST_TEXT_*`) or `vision` (`FORKCAST_VISION_*`, used with **text-only messages**, no image). Other values fail configuration validation. Photo reading and public-document extraction keep their existing routing. Preference learning has its own explicit selector below.
 
-If the DeepSeek text service stalls but the configured Qwen service is responding, select Qwen for recommendations explicitly without overwriting `.env`:
+The commands in this and the next subsection are **advanced manual mode**, not canonical team start: they bypass its checker and shared defaults. Low-level `Settings.from_env` retains process-environment-over-`.env` precedence and defaults absent selectors to `text`. If the text service stalls and you independently verify the vision service is responding, select vision explicitly without overwriting `.env`:
 
 ```sh
 FORKCAST_RECOMMENDATION_SERVICE=vision .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8014 --workers 1 --no-access-log
@@ -124,9 +133,9 @@ FORKCAST_RECOMMENDATION_SERVICE=vision .venv/bin/python -m uvicorn backend.main:
 
 Stop the existing normal listener gracefully first; do not start two listeners on the same port. For the separate classroom demo, apply the same variable to `scripts/demo.py start` (and the existing `--cloudflared` argument if needed). A demo restart rotates the public URL/access code; it does not copy the normal database. In PowerShell, set `$env:FORKCAST_RECOMMENDATION_SERVICE='vision'` before the start command. The health response reports only the selected role as `recommendation_service`, not model endpoints or credentials. This is an explicit configuration choice, **not automatic failover, a non-AI substitute, or recovery of the DeepSeek service**. Never weaken allergy/budget/source checks to produce a match. The same class HTTP privacy limits apply.
 
-### Choose the preference-learning service explicitly
+### Advanced manual mode: choose the preference-learning service explicitly
 
-`FORKCAST_PERSONALIZATION_SERVICE` independently selects `text` (default) or `vision`. Both receive **text-only eligible review notes**, never meal photos or hard-profile fields. Unknown selectors fail configuration validation; an unavailable selected service fails safely without silently switching providers or automatically retrying. Health reports `personalization_service` as a role only. To explicitly use the already configured Qwen endpoint for both ranking and review learning, preserve the existing `.env` and launch:
+`FORKCAST_PERSONALIZATION_SERVICE` independently selects `text` (low-level default) or `vision` (canonical team start). Both receive **text-only eligible review notes**, never meal photos or hard-profile fields. Unknown selectors fail configuration validation; an unavailable selected service fails safely without silently switching providers or automatically retrying. Health reports `personalization_service` as a role only. To explicitly use the already configured Qwen endpoint for both ranking and review learning, preserve the existing `.env` and launch:
 
 ```sh
 FORKCAST_RECOMMENDATION_SERVICE=vision FORKCAST_PERSONALIZATION_SERVICE=vision .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8014 --workers 1 --no-access-log
@@ -199,14 +208,14 @@ Use [the Step-6 manual checklist](docs/step-6-manual-tests.md) for gate, phone a
 
 ## API endpoints (class services)
 
-ForkCast uses only the two course-provided OpenAI-compatible services (DeepSeek text and Qwen vision), configured server-side in a gitignored `.env`. All AI calls are OpenAI-compatible `POST {base}/chat/completions` requests (with `GET {base}/models` used to verify the configured model at setup) and run **only on explicit user actions** — never on page load. No external API platforms are used, so no extra API keys are needed for evaluation.
+ForkCast uses only the two course-provided OpenAI-compatible services (DeepSeek text and Qwen vision), configured server-side in a gitignored `.env`. All AI calls are OpenAI-compatible `POST {base}/chat/completions` requests and run **only on explicit user actions** — never on page load. The separate opt-in live endpoint diagnostic also calls `GET {base}/models`; the standard team setup checker is offline. No external API platforms are used, so no extra API keys are needed for evaluation.
 
 | Use case | Service | When it is called |
 | --- | --- | --- |
 | Menu-photo recognition → editable dish list (name, price, currency) | Qwen (vision) | User clicks "Analyze photo with AI" |
-| Menu text extraction from a website/PDF/image link, with source-quote verification | DeepSeek (text) | User clicks "Read menu from link" |
-| Dish recommendations ranked against the reviewed menu, with quoted evidence | DeepSeek (text) | User clicks "Generate recommendations" |
-| Preference suggestions from saved meal-review notes | DeepSeek (text) | User clicks "Suggest preferences from my reviews" |
+| Public website/PDF text extraction with source-quote verification; direct image links use vision | TEXT for text; VISION for images | User explicitly reads a menu link |
+| Dish recommendations ranked against the reviewed menu, with quoted evidence | Explicit recommendation selector; team start uses VISION with text-only messages | User clicks "Generate recommendations" |
+| Grounded active tastes from eligible saved meal-review notes | Explicit personalization selector; team start uses VISION with text-only messages | Automatically after an explicit new/edit review save; explicit learning-only retry after failure |
 
 The app's own API surface is documented in [docs/backend.md](docs/backend.md) (`/api/health`, `/api/state`, `/api/menu`, `/api/menu/extract`, `/api/menu/import`, `/api/recommendations`, `/api/personalization/analyze`, plus account and import-job routes).
 
@@ -220,7 +229,7 @@ Run only when you intend to make the small synthetic API requests:
 
 It verifies the configured models are listed and obtains complete final answers from a harmless text prompt and a generated colored square. It prints a sanitized report and exits nonzero on failure. It does not send profiles, menus, meal photos or credentials to the browser. **System status → Refresh connection status** checks the app/database and configuration presence without calling either model.
 
-If **Generate recommendations** fails even though a photo was read successfully, the separate text service may be unavailable or timing out. Ranking uses the saved reviewed menu regardless of photo/manual/website source; re-uploading is not a service-outage fix. Keep saved work and retry explicitly later rather than repeatedly clicking Generate. See [recommendation context and troubleshooting](docs/recommendations-troubleshooting.md) for error categories, source independence, diagnosis and verification limits.
+If **Generate recommendations** fails even though a photo was read successfully, the selected recommendation service may be unavailable or timing out (it need not be the service used for extraction). Ranking uses the saved reviewed menu regardless of photo/manual/website source; re-uploading is not a service-outage fix. Keep saved work and retry explicitly later rather than repeatedly clicking Generate. See [recommendation context and troubleshooting](docs/recommendations-troubleshooting.md) for error categories, source independence, diagnosis and verification limits.
 
 ## Tests
 
@@ -278,7 +287,7 @@ Make feature changes on personal branches, test, then open a pull request into `
 
 ## Privacy, storage and deployment limits
 
-- In **server mode**, profiles, cravings, saved links, reviews and resized meal-review photos are stored in SQLite for the active guest or account workspace. Signing into the same account on another browser connected to this backend restores that workspace; separate local installations do not share databases. Profile/craving data and the reviewed menu are sent as text to the explicitly selected recommendation service only when you explicitly generate recommendations; photo extraction sends the menu image only. Only an explicit suggestion request sends bounded saved review notes to the text service; medical/dietary-context notes are conservatively excluded, not guaranteed safe by an automated classifier. Only confirmed tastes and supporting quotes are reused in future ranking. Meal-review photos are never sent to AI. Use sample notes and avoid private health information because the class service uses unencrypted HTTP. Original photo metadata is discarded by browser re-encoding.
+- In **server mode**, profiles, cravings, saved links, reviews and resized meal-review photos are stored in SQLite for the active guest or account workspace. Signing into the same account on another browser connected to this backend restores that workspace; separate local installations do not share databases. Profile/craving data and the reviewed menu are sent as text to the explicitly selected recommendation service only when you explicitly generate recommendations; photo extraction sends the menu image only. An explicit new/edit review save automatically sends bounded eligible saved notes to the selected personalization service; a learning-only retry is explicit; medical/dietary-context notes are conservatively excluded, not guaranteed safe by an automated classifier. Only active, grounded tastes (stored with the internal confirmed status) and supporting quotes are reused in future ranking; this does not require a separate manual confirmation. Meal-review photos are never sent to AI. Use sample notes and avoid private health information because the class service uses unencrypted HTTP. Original photo metadata is discarded by browser re-encoding.
 - In **browser-only preview**, saved data stays in browser storage. Existing browser-only data never auto-uploads. An explicit import replaces this guest's server state, rather than merging it.
 - Guest cookies are bearer credentials, not accounts. The local cookie is HttpOnly/SameSite Strict and persists for up to 30 days. Clearing cookies starts another guest; it does not erase the old database record. Use Clear saved data first if deletion is intended. Optional accounts use a separate HttpOnly/SameSite session cookie with seven-day server-side expiry and logout revocation. There is no email verification or password recovery yet.
 - SQLite and backups are not encrypted at rest. Keep the database private. `.env` and database files are ignored by Git and cannot be downloaded through the app's static routes. Unsaved forms may be lost on refresh; failure messages keep them on screen for retry.
