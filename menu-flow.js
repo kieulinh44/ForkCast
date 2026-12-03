@@ -12,10 +12,14 @@
   const pageSize = 10;
   let localId = 0;
   const jobRequests = new Set();
-  function money(value, currency) {
-    if (!Number.isFinite(value) || currency == null) return null;
-    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: String(currency).toUpperCase() }).format(value); }
+  function money(value) {
+    if (!Number.isFinite(value)) return null;
+    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value); }
     catch { return null; }
+  }
+  function priceLabel(item) {
+    if (item.price === null) return '';
+    return money(item.price) || '$' + item.price;
   }
   function itemCopy(item) {
     return {id:item.id || `local-${Date.now()}-${++localId}`,name:item.name || '',description:item.description || '',price:item.price ?? null,price_note:item.price_note || '',...(item.category ? {category:item.category} : {})};
@@ -143,16 +147,11 @@
     renderCatalog();
     if (!menu) return;
     $('restaurant-name').value = menu.restaurant_name || '';
-    if (menu.currency && !Array.from($('menu-currency').options).some(o => o.value === menu.currency)) $('menu-currency').add(new Option(menu.currency, menu.currency));
-    $('menu-currency').value = menu.currency || '';
     renderCatalog();
     $('review-status').textContent = menu.reviewed ? 'Reviewed menu saved' : 'Check the dishes, then save your menu.';
     if (menu.source !== 'website' && menu.warnings?.length) {
       if (menu.extracted_item_count > menu.items.length) $('menu-notes').append(text('p', 'Some dishes may be missing. Compare with the original menu.', 'menu-coverage-note'));
       $('menu-notes').append(menuDetails('Menu notes', menu.warnings));
-    }
-    if (menu && !menu.currency && menu.items.some(item => item.price !== null)) {
-      $('menu-notes').append(text('p', 'Currency unknown. Choose it only if it’s shown on the menu.', 'muted'));
     }
   }
   function filteredItems() {
@@ -171,7 +170,8 @@
     for (const item of matches.slice(page*pageSize,(page+1)*pageSize)) {
       const row = text('article','','catalog-row'); row.dataset.itemId = item.id;
       const summary = text('div','','catalog-summary');
-      summary.append(text('strong',item.name || 'New dish'),text('span',`${item.price === null ? 'Price unknown' : (money(item.price, $('menu-currency').value) || item.price + ' ' + ($('menu-currency').value || '(currency unknown)'))} · ${item.category || 'Uncategorized'}`,'muted'));
+      const catalogPrice = priceLabel(item);
+      summary.append(text('strong',item.name || 'New dish'),text('span',`${catalogPrice ? catalogPrice + ' · ' : ''}${item.category || 'Uncategorized'}`,'muted'));
       const description = text('details', '', 'catalog-description-details');
       description.append(text('summary', 'Description'), text('p', item.description, 'catalog-description'));
       const origin = origins.get(item.id);
@@ -215,7 +215,7 @@
   function readMenu() {
     const items = [...catalog.values()].map(item => ({id:item.id,name:item.name.trim(),description:item.description.trim(),price:item.price,price_note:item.price_note.trim(),...(item.category?.trim() ? {category:item.category.trim()} : {})}));
     if (!items.length || items.length > 500 || items.some(x => !x.name || (x.price !== null && (!Number.isFinite(x.price) || x.price < 0)))) throw new Error('Add 1–500 named dishes with valid nonnegative prices, or leave unknown prices blank.');
-    return { restaurant_name: $('restaurant-name').value.trim(), currency: $('menu-currency').value || null, items };
+    return { restaurant_name: $('restaurant-name').value.trim(), currency: 'USD', items };
   }
   const sharedRecommendationNotices = new Set([
     'Confirm ingredients and cross-contact with restaurant staff before ordering; menu text does not establish allergy safety.',
@@ -273,8 +273,8 @@
     }
     recs.items.slice(0,3).forEach(item => {
       const card = text('article', '', 'panel recommendation-card');
-      const formatted = money(item.price, item.currency);
-      const price = item.price === null ? 'Price unknown' : (formatted || `${item.price} ${item.currency || '(currency unknown)'}`);
+      const formatted = money(item.price);
+      const price = item.price === null ? '' : (formatted || '$' + item.price);
       const heading = text('div', '', 'recommendation-card-heading');
       heading.append(text('h2',item.name), text('p',price,'dish-price'));
       card.append(heading);

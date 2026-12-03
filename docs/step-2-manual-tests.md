@@ -45,8 +45,8 @@ These values are fixture facts for checking the result, not hardcoded applicatio
 | Source grounding | Compare card name, description, price and evidence to the reviewed menu. | Every card is a real current menu item, with the menu's price and supporting text. No fabricated ingredients, prices or off-menu substitutions. |
 | Unknown price | Inspect any unpriced salad suggestion. | Says price/budget cannot be verified. Never shows a zero price or claims it is under budget. |
 | Budget exclusion | Give every remaining dish a known USD price above 1; save. Set budget USD 1 and save, then regenerate. | Honest no-match state; no over-budget fallback or invented cheap dish. |
-| Currency mismatch | Set menu currency to CAD but leave budget currency USD. Regenerate. | No silent currency conversion or misleading numeric under-budget claim. Budget comparison is explicitly unverified. |
-| Unknown currency | Set menu currency to Unknown and save. | Unknown is preserved. A `$` sign alone must not be treated as proof of USD/CAD. |
+| Currency behavior | Menu currency is fixed at USD (no selector); recommendation and catalog prices always render with a `$` symbol. | Prices show as `$X.XX`; dishes without a price show a blank price. Budget comparison is unverified whenever price or budget currency cannot be matched; no silent cross-currency conversion. |
+| Blank price rendering | Save a dish with a blank price. | The dish price displays blank, not "Price unknown". |
 | Changed preferences | Generate results, then save a different craving or taste profile and return. | Prior results are marked stale/hidden rather than presented as current. Generate again to use saved changes. |
 | Unsaved menu edits | Change a menu field without saving, then try to generate. | Clear unsaved/review state; generation cannot pretend unsaved corrections were used. |
 | Replace photo | With a saved menu, select a new photo and analyze. Cancel replacement once, then confirm. | Cancel preserves the old menu. A successful confirmed replacement requires review again and invalidates old recommendations. |

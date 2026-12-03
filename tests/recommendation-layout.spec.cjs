@@ -39,7 +39,7 @@ test('cards show one description, readable match reasons, and one neutral menu n
  await card.locator('.recommendation-menu-details > summary').click();
  await expect(card.getByText('Menu note: (mild/med/hot/Super-Hot)',{exact:true})).toHaveCount(1);
  await expect(card).not.toContainText('Listed price note:');await expect(card).not.toContainText('Menu price note:');
- const rice=page.locator('.recommendation-card').nth(1);await expect(rice).toContainText('Price unknown');await expect(rice).toContainText('Budget cannot be verified');await expect(rice).toContainText('Confirm the broth ingredients with staff.');
+ const rice=page.locator('.recommendation-card').nth(1);await expect(rice.locator('.dish-price')).toHaveText('');await expect(rice).toContainText('Budget cannot be verified');await expect(rice).toContainText('Confirm the broth ingredients with staff.');
  await expect(page.getByText('Not suggested (1)',{exact:true})).toBeVisible();
  await page.getByText('Not suggested (1)',{exact:true}).click();await expect(page.getByText('Premium steak: Over saved budget',{exact:true})).toBeVisible();
 });

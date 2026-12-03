@@ -58,10 +58,10 @@ test('real user photo-review-generate flow works with the configured class model
     expect(names.length).toBeLessThanOrEqual(3);
     names.forEach(name => expect(truth.remaining_choices).toContain(name));
     const lentils = page.locator('.recommendation-card').filter({ has: page.getByRole('heading', { name: 'Herb Lentil Bowl', exact: true }) });
-    if (names.includes('Herb Lentil Bowl')) await expect(lentils).toContainText('13.25 USD');
+    if (names.includes('Herb Lentil Bowl')) await expect(lentils).toContainText('$13.25');
     const salad = page.locator('.recommendation-card').filter({ has: page.getByRole('heading', { name: 'Garden Side Salad', exact: true }) });
     if (names.includes('Garden Side Salad')) {
-      await expect(salad).toContainText('Price unknown');
+      await expect(salad.locator('.dish-price')).toHaveText('');
       await expect(salad).toContainText('Budget cannot be verified');
     }
     expect(calls).toEqual({ extract: 1, recommend: 1 });

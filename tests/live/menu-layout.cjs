@@ -8,7 +8,7 @@ test('menu layout retains manual save, continue, reload and saved-restaurant act
  try{
   await page.goto('/#menu');await expect(page.locator('#manual-menu')).toBeEnabled();
   await page.locator('#manual-menu').click();await page.locator('[data-field=name]').fill('Synthetic herb bowl');await page.locator('[data-field=description]').fill('Beans and herbs');await page.locator('[data-field=price]').fill('12');
-  await page.locator('#restaurant-name').fill('Sample layout cafe');await page.locator('#menu-currency').selectOption('USD');
+  await page.locator('#restaurant-name').fill('Sample layout cafe');
   await expect(page.locator('#continue-menu')).toBeDisabled();await page.locator('#save-reviewed').click();await expect(page.locator('#continue-menu')).toBeEnabled();
   let menu=await api('/api/menu');expect(menu.menu.reviewed).toBe(true);expect(menu.menu.items[0].name).toBe('Synthetic herb bowl');expect(menu.menu.items[0].price).toBe(12);
   await page.locator('#continue-menu').click();await expect(page).toHaveURL(/#picks$/);await expect(page.locator('#generate-recommendations')).toBeEnabled();await expect(page.locator('#continue-menu')).toBeHidden();
