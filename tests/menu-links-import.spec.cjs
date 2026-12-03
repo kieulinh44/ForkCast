@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 // Synthetic network fixture: exercises the real browser UI, never a live website/model.
 const urls = ['https://first.example/menu', 'https://second.example/menu', 'https://third.example/menu'];
 const website = url => ({restaurant_name:'Synthetic diner',currency:null,items:[{id:'web-1',name:'Soup',description:'Tomato soup',price:null,price_note:''}],reviewed:false,source:'website',warnings:[],source_requested_url:url,source_url:'https://second.example/final.pdf',source_type:'pdf',source_discovered:true});
-async function setup(page, {links=[], menu=null, menuStatus=0}={}) {
+async function setup(page, {links=[], menu=null, menuStatus=0, collapsed=false}={}) {
   const api={state:{profile:{},mood:'Comforting',craving:'soup',feedback:[],menuUrl:links.at(-1)||'',menuUrls:links},revision:0,menu_revision:menu?1:0,menu,calls:[],saves:[],status:0,hold:null,saveHold:null,menuHold:null,menuStatus};
   const envelope=()=>({menu_revision:api.menu_revision,state_revision:api.revision,menu:api.menu,recommendations:null,context_changed:false});
   await page.route('**/api/health',r=>r.fulfill({json:{ok:true,database:{ok:true,schema_version:2},services:{},features:{menu_import:true}}}));
@@ -35,6 +35,7 @@ async function setup(page, {links=[], menu=null, menuStatus=0}={}) {
   });
   await page.goto('/#menu');
   await expect(page.locator('#menu-url')).toBeEnabled();
+  if(!collapsed)await page.locator('#saved-restaurants > summary').click();
   return api;
 }
 const savedRead = (page,index=1)=>page.locator('[data-read-menu-url]').nth(index);
@@ -59,10 +60,12 @@ test('saved second URL imports explicitly after save, requires review, and prese
   await expect(page.locator('#menu-source a')).toHaveAttribute('href','https://second.example/final.pdf');
 });
 test('restored website menu bookmark status describes saving, not whether analysis has ever run',async({page})=>{
-  const api=await setup(page,{links:urls,menu:{...website(urls[1]),reviewed:true}});
+  const api=await setup(page,{links:urls,menu:{...website(urls[1]),reviewed:true},collapsed:true});
   await expect(savedRead(page)).toBeEnabled();
-  await expect(page.locator('#menu-link-message')).toContainText('Saving links does not read them. Choose Read saved menu to import.');
-  await expect(page.locator('#menu-link-message')).not.toContainText('No website analysis has been run');
+  await expect(page.locator('#menu-link-message')).toHaveText('');
+  await expect(page.locator('#saved-restaurants')).not.toHaveAttribute('open');
+  await expect(page.locator('#saved-menu-title')).toHaveText('Saved restaurants (3)');
+  await expect(page.locator('#saved-menu-status')).toHaveText('3 saved');
   expect(api.calls).toHaveLength(0);
 });
 
@@ -114,7 +117,7 @@ test('workflow not loaded keeps newly rendered saved read disabled and retry res
 test('browser-only preview disables saved read after save/reload, while Visit and Remove work',async({page})=>{
   await page.goto('/#menu');await expect(page.locator('#menu-url')).toBeEnabled();await saveLink(page,urls[0]);
   await expect(savedRead(page,0)).toBeDisabled();await expect(page.locator('#saved-menu-list a')).toHaveAttribute('href',urls[0]);await expect(page.locator('#saved-menu-list a')).toHaveAttribute('rel','noopener noreferrer');
-  await page.reload();await expect(savedRead(page,0)).toBeDisabled();await expect(page.locator('[data-remove-menu-url]')).toBeEnabled();await page.locator('[data-remove-menu-url]').click();await expect(page.locator('#saved-menu-list li')).toHaveCount(0);
+  await page.reload();await page.locator('#saved-restaurants > summary').click();await expect(savedRead(page,0)).toBeDisabled();await expect(page.locator('[data-remove-menu-url]')).toBeEnabled();await page.locator('[data-remove-menu-url]').click();await expect(page.locator('#saved-menu-list li')).toHaveCount(0);
 });
 test('saved read and safe Visit fit 320px and support keyboard activation',async({page},testInfo)=>{
   await page.setViewportSize({width:320,height:900});const long='https://first.example/'+ 'long-menu-'.repeat(35);const api=await setup(page,{links:[long,urls[1]]});await expect(savedRead(page)).toBeEnabled();
@@ -123,9 +126,12 @@ test('saved read and safe Visit fit 320px and support keyboard activation',async
   await savedRead(page).focus();await expect(savedRead(page)).toBeFocused();await page.screenshot({path:testInfo.outputPath('saved-menu-320.png'),fullPage:true});await page.keyboard.press('Enter');await expect(page.locator('#restaurant-name')).toBeFocused();expect(api.calls[0].body.url).toBe(urls[1]);
 });
 
-test('saved-link help distinguishes saving from explicitly reading websites',async({page})=>{
+test('removing a saved bookmark preserves a separately typed URL without importing',async({page})=>{
  const api=await setup(page,{links:[urls[0]]});
- await expect(page.locator('.saved-menu-help')).toContainText('Read saved menu');
- await expect(page.locator('.saved-menu-help')).not.toContainText('Websites are not imported or analyzed');
+ await expect(page.locator('[data-remove-menu-url]')).toBeEnabled();
+ await page.locator('#menu-url').fill('https://typed.example/keep');
+ await page.locator('[data-remove-menu-url]').click();
+ await expect(page.locator('#saved-menu-list li')).toHaveCount(0);
+ await expect(page.locator('#menu-url')).toHaveValue('https://typed.example/keep');
  expect(api.calls).toEqual([]);
 });

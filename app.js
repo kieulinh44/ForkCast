@@ -294,8 +294,8 @@ function renderMenuLink({ restoreInput = true } = {}) {
   document.getElementById('menu-url').removeAttribute('aria-invalid');
   document.getElementById('saved-menu-empty').hidden = urls.length > 0;
   document.getElementById('saved-menu-details').hidden = urls.length === 0;
-  document.getElementById('saved-menu-title').textContent = urls.length ? `Saved restaurant links (${urls.length})` : 'Saved restaurant links';
-  document.getElementById('saved-menu-status').textContent = urls.length ? `Saved ${storageDescription()}.` : '';
+  document.getElementById('saved-menu-title').textContent = urls.length ? `Saved restaurants (${urls.length})` : 'Saved restaurants';
+  document.getElementById('saved-menu-status').textContent = urls.length ? `${urls.length} saved` : '';
   const list = document.getElementById('saved-menu-list');
   list.replaceChildren();
   urls.forEach((url, index) => {
@@ -336,14 +336,14 @@ function renderMenuLink({ restoreInput = true } = {}) {
     item.append(name, address, actions);
     list.append(item);
   });
-  document.getElementById('menu-link-message').textContent = urls.length ? `Menu links saved ${storageDescription()}. Saving links does not read them. Choose Read saved menu to import.` : '';
+  document.getElementById('menu-link-message').textContent = '';
 }
 document.getElementById('menu-url').addEventListener('input', event => {
   const input = event.currentTarget;
   input.removeAttribute('aria-invalid');
   const value = input.value.trim();
   const alreadySaved = savedMenuUrls.includes(validMenuUrl(value));
-  document.getElementById('menu-link-message').textContent = alreadySaved ? 'This link is already saved. See its entry below.' : value ? 'Changes not saved. Choose Save menu link to add this URL. Your saved links below have not changed.' : '';
+  document.getElementById('menu-link-message').textContent = alreadySaved ? 'Link already saved.' : value ? 'Link not saved yet.' : '';
 });
 document.getElementById('menu-link-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -356,7 +356,7 @@ document.getElementById('menu-link-form').addEventListener('submit', async event
     return;
   }
   if (savedMenuUrls.includes(url)) {
-    document.getElementById('menu-link-message').textContent = 'This link is already saved. Your saved links have not changed.';
+    document.getElementById('menu-link-message').textContent = 'Link already saved.';
     return;
   }
   if (savedMenuUrls.length >= 50) {
@@ -368,7 +368,12 @@ document.getElementById('menu-link-form').addEventListener('submit', async event
   if (saved) draft = next;
   renderMenuLink({ restoreInput: saved });
   renderSummary();
-  if (saved) input.value = '';
+  if (saved) {
+    input.value = '';
+    const restaurants = document.getElementById('saved-restaurants');
+    if (restaurants) restaurants.open = true;
+    document.getElementById('menu-link-message').textContent = 'Link saved.';
+  }
   if (!saved) document.getElementById('menu-link-message').textContent = `Link not saved. Your input is still here and the saved entry has not changed. ${lastSaveError}`;
 });
 document.getElementById('saved-menu-list').addEventListener('click', async event => {
@@ -380,10 +385,9 @@ document.getElementById('saved-menu-list').addEventListener('click', async event
   const next = { ...draft, menuUrl: validMenuUrl(draft.menuUrl) === removedUrl ? (remaining.at(-1) || '') : draft.menuUrl, menuUrls: remaining };
   const saved = await saveDraft(next);
   if (saved) draft = next;
-  renderMenuLink({ restoreInput: saved });
+  renderMenuLink({ restoreInput: false });
   renderSummary();
-  if (saved) document.getElementById('menu-url').value = '';
-  document.getElementById('menu-link-message').textContent = saved ? `Saved link removed: ${removedUrl}` : `Link not removed. The saved entry is unchanged. ${lastSaveError}`;
+  document.getElementById('menu-link-message').textContent = saved ? 'Saved link removed.' : `Link not removed. The saved entry is unchanged. ${lastSaveError}`;
   document.getElementById('menu-url').focus();
 });
 
@@ -465,7 +469,7 @@ function updateFeedbackSubmitState() {
   window.dispatchEvent(new Event('forkcast:photo-state'));
 }
 function lockSavedForms(locked) {
-  document.querySelectorAll('form input, form select, form textarea, form button, #clear-data, #import-local').forEach(control => { control.disabled = locked; });
+  document.querySelectorAll('form input, form select, form textarea, form button, [data-remove-menu-url], #clear-data, #import-local').forEach(control => { control.disabled = locked; });
   updateFeedbackSubmitState();
   window.dispatchEvent(new Event('forkcast:lock'));
 }
@@ -504,7 +508,7 @@ function updateStorageLabels() {
   document.getElementById('meal-photo-help').textContent = 'One JPEG, PNG, or WebP photo up to 10 MB. The app resizes it before saving with your review to the server. Original photo metadata is not retained. Meal photos are not sent to an AI service.';
   document.querySelector('#view-feedback .section-heading .muted').textContent = `Saved for ${workspaceLabel()}`;
   document.querySelector('#storage-banner p').textContent = `It has not been sent to the server. Importing it will replace the saved data for ${workspaceLabel()}.`;
-  document.getElementById('menu-link-help').textContent = 'Paste a public menu URL or restaurant homepage. Read menu from link imports it only when clicked. Save menu link keeps a bookmark separately; it does not read the website.';
+  document.getElementById('menu-link-help').textContent = 'Upload menu reads the current link. Save menu link only bookmarks it.';
   const overviewPreview = document.querySelector('#view-overview .preview-note p');
   if (overviewPreview) overviewPreview.textContent = 'Saved cravings and preferences personalize explicit dish recommendations from a reviewed menu. AI service availability is not guaranteed. Public menu links can be read explicitly; ' + (learning ? 'saving a meal review also updates learned tastes from eligible notes.' : 'learning is not connected.');
 }

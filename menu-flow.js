@@ -6,7 +6,6 @@
   let envelope = { menu_revision: 0, menu: null, recommendations: null };
   let dirty = false;
   let catalog = new Map();
-  let baseline = new Map();
   let origins = new Map();
   let page = 0;
   let expanded = null;
@@ -22,9 +21,8 @@
     return {id:item.id || `local-${Date.now()}-${++localId}`,name:item.name || '',description:item.description || '',price:item.price ?? null,price_note:item.price_note || '',...(item.category ? {category:item.category} : {})};
   }
   function dirtySummary() {
-    const ids = new Set([...baseline.keys(), ...catalog.keys()]);
-    const count = [...ids].filter(id => JSON.stringify(baseline.get(id)) !== JSON.stringify(catalog.get(id))).length;
-    $('catalog-dirty').textContent = `${catalog.size} dishes · ${count} changed dishes${dirty ? ' · Unsaved changes' : ' · Saved'}`;
+    const status = dirty ? 'Unsaved changes' : envelope.menu?.reviewed ? 'Saved' : 'Review, then save';
+    $('catalog-dirty').textContent = `${catalog.size} ${catalog.size === 1 ? 'dish' : 'dishes'} · ${status}`;
   }
   let manualReplacement = false;
   let epoch = 0;
@@ -75,6 +73,7 @@
     target.append(menuDetails('Import details', facts));
   }
   function message(value) { $('workflow-message').textContent = value; }
+  function menuActionStatus(value) { $('menu-action-status').textContent = value; }
   function updateProgress() {
     const box = $('menu-progress');
     if (!menuProgress || menuProgress.version !== epoch) { box.hidden = true; return; }
@@ -125,11 +124,11 @@
   }
   function editor(menu) {
     $('menu-editor').hidden = !menu;
+    menuActionStatus('');
     $('menu-notes').replaceChildren();
     $('review-status').textContent = '';
     renderSource($('menu-source'), menu);
     catalog = new Map((menu?.items || []).map(item => { const copy = itemCopy(item); return [copy.id,copy]; }));
-    baseline = new Map([...catalog].map(([id,item]) => [id,{...item}]));
     origins = new Map((menu?.items || []).map(item => [item.id, {source_page:item.source_page,source_url:item.source_url,source_section:item.source_section}]));
     page = 0; expanded = null;
     $('catalog-search').value = ''; $('catalog-category').value = ''; $('catalog-unknown').checked = false;
@@ -164,16 +163,13 @@
     for (const item of matches.slice(page*pageSize,(page+1)*pageSize)) {
       const row = text('article','','catalog-row'); row.dataset.itemId = item.id;
       const summary = text('div','','catalog-summary');
-      summary.append(text('strong',item.name || 'New dish'),text('p',item.description,'catalog-description'),text('span',`${item.price === null ? 'Price unknown' : (money(item.price, $('menu-currency').value) || item.price + ' ' + ($('menu-currency').value || '(currency unknown)'))} · ${item.category || 'Uncategorized'}`,'muted'));
+      summary.append(text('strong',item.name || 'New dish'),text('span',`${item.price === null ? 'Price unknown' : (money(item.price, $('menu-currency').value) || item.price + ' ' + ($('menu-currency').value || '(currency unknown)'))} · ${item.category || 'Uncategorized'}`,'muted'));
+      const description = text('details', '', 'catalog-description-details');
+      description.append(text('summary', 'Description'), text('p', item.description, 'catalog-description'));
       const origin = origins.get(item.id);
-      if (origin && (origin.source_page || origin.source_section || safeSourceUrl(origin.source_url))) {
-        const evidence = text('p', [Number.isSafeInteger(origin.source_page) && origin.source_page > 0 ? `Source page ${origin.source_page}` : '',typeof origin.source_section === 'string' ? origin.source_section : ''].filter(Boolean).join(' · '),'muted');
-        if(safeSourceUrl(origin.source_url)) {
-          const link = text('a','Open dish source'); link.href=origin.source_url;link.target='_blank';link.rel='noopener noreferrer';
-          evidence.append(document.createTextNode(' · '),link);
-        }
-        summary.append(evidence);
-      }
+      const evidence = origin && [Number.isSafeInteger(origin.source_page) && origin.source_page > 0 ? `Source page ${origin.source_page}` : '', typeof origin.source_section === 'string' ? origin.source_section : ''].filter(Boolean).join(' · ');
+      if (evidence) description.append(text('p', evidence, 'muted'));
+      summary.append(description);
       const actions = text('div','','catalog-row-actions');
       const edit = text('button','Edit','secondary');edit.type='button';edit.dataset.editItem=item.id;
       edit.setAttribute('aria-expanded',String(expanded === item.id));
@@ -202,6 +198,7 @@
     stopRecommendationProgress(recommendationProgress?.version);
     if (menuProgress?.finished) finishMenuProgress(menuProgress.version);
     dirty = true;
+    menuActionStatus('Unsaved changes.');
     $('review-status').textContent = 'Unsaved changes · Save reviewed menu before continuing.';
     $('recommendation-results').replaceChildren();
     $('recommendation-status').textContent = 'Menu changed. Save reviewed menu, then regenerate.';
@@ -384,12 +381,14 @@
   async function operate(path, method, body, status) {
     if (app.busy) return;
     const ranking = path === '/api/recommendations' && method === 'POST';
+    const reviewing = path === '/api/menu' && method === 'PUT';
     if (!ranking) stopRecommendationProgress(recommendationProgress?.version);
     const version = ++epoch;
     let completed = false;
     try {
       await app.withServerOperation(async () => {
         message(status);
+        if (reviewing) menuActionStatus(status);
         if (ranking) startRecommendationProgress(version);
         const result = await request(path, method, body);
         if (version !== epoch) return;
@@ -397,8 +396,9 @@
         accept(result);
         completed = true;
         message('Menu workspace saved.');
+        if (reviewing) menuActionStatus('Reviewed menu saved.');
       });
-    } catch (error) { if (version === epoch) { message(error.message); $('recommendation-status').textContent = error.message; } }
+    } catch (error) { if (version === epoch) { message(error.message); if (reviewing) menuActionStatus(error.message); $('recommendation-status').textContent = error.message; } }
     finally { stopRecommendationProgress(version, completed && version === epoch); }
     update();
   }
@@ -426,11 +426,12 @@
   let currentJob = null;
   let followingJob = false;
   let menuProgress = null;
-  function startMenuProgress(version, note, kind = 'photo') {
+  function startMenuProgress(version, note, kind = 'photo', reveal = false) {
     stopRecommendationProgress(recommendationProgress?.version);
     $('menu-job-details').replaceChildren();
     menuProgress = {version, kind, done: 0, finished: false, note};
     updateProgress();
+    if (reveal) $('menu-progress').scrollIntoView({block:'nearest'});
   }
   function advanceMenuProgress(version, done, note) {
     if (menuProgress?.version !== version || version !== epoch) return;
@@ -547,7 +548,7 @@
   async function runImport(start) {
     const version = ++epoch; followingJob = true;
     currentJob = null;
-    startMenuProgress(version, 'Opening your menu link.', 'link');
+    startMenuProgress(version, 'Opening your menu link.', 'link', true);
     let imported = false;
     try {
       imported = await app.withServerOperation(async () => {
@@ -626,7 +627,7 @@
   });
   function friendlyImportError(error) {
     if (error && error.status === 422 && /readable menu/i.test(error.message || ''))
-      return 'This does not look like a readable menu. Try a clearer menu photo, a restaurant link, a PDF menu, or enter the dishes manually.';
+      return 'This does not look like a readable menu. Try a clearer menu photo, a restaurant link, or enter the dishes manually.';
     return error.message;
   }
   $('import-menu').addEventListener('click', () => {
@@ -661,7 +662,7 @@
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this photo? Only a successful analysis replaces saved work. Unsaved editor changes will be replaced.')) return;
     const file = $('menu-file').files[0];
     const version = ++epoch;
-    startMenuProgress(version, 'Preparing your photo.');
+    startMenuProgress(version, 'Preparing your photo.', 'photo', true);
     let completed = false;
     try {
       await app.withServerOperation(async () => {
@@ -684,7 +685,7 @@
     if (app.busy || !$('pdf-file').files[0]) return;
     if ((envelope.menu || dirty) && !confirm('Replace the existing menu with this PDF? Only a successful read replaces saved work.')) return;
     const version = ++epoch;
-    startMenuProgress(version, 'Preparing your PDF.', 'pdf');
+    startMenuProgress(version, 'Preparing your PDF.', 'pdf', true);
     let completed = false;
     try {
       await app.withServerOperation(async () => {
@@ -712,7 +713,7 @@
       $('menu-url').value = '';
     }
     if (!file) { message(''); update(); return; }
-    message('New selected photo is a local preview, not your current reviewed menu. Click Upload menu to analyze it.');
+    message('Photo selected. Choose Upload menu to read it.');
     update();
   });
   $('remove-photo').addEventListener('click', update);
@@ -730,7 +731,7 @@
       update();
       return;
     }
-    message(`${file.name} selected. Click Read uploaded PDF to extract its text; no upload has occurred yet.`);
+    message(`${file.name} selected. Choose Upload menu to read it.`);
     update();
   });
   $('manual-menu').addEventListener('click', () => {
@@ -754,7 +755,7 @@
   $('catalog-prev').addEventListener('click',() => {page--;expanded=null;renderCatalog();});
   $('catalog-next').addEventListener('click',() => {page++;expanded=null;renderCatalog();});
   $('menu-editor').addEventListener('input', event => { if (!event.target.closest('.catalog-filters')) changed(); });
-  $('menu-editor').addEventListener('submit', event => { event.preventDefault(); if (app.busy) return; try { const menu = readMenu(); void operate('/api/menu','PUT',{menu, ...(manualReplacement ? {manual_replacement:true} : {})},'Saving reviewed menu…'); } catch (error) { message(error.message); } });
+  $('menu-editor').addEventListener('submit', event => { event.preventDefault(); if (app.busy) return; try { const menu = readMenu(); void operate('/api/menu','PUT',{menu, ...(manualReplacement ? {manual_replacement:true} : {})},'Saving reviewed menu…'); } catch (error) { message(error.message); menuActionStatus(error.message); } });
   $('generate-recommendations').addEventListener('click', () => { if (!dirty && envelope.menu?.reviewed) void operate('/api/recommendations','POST',{},'Generating recommendations…'); });
   $('retry-menu').addEventListener('click', () => { if (!app.busy) void refresh(); });
   window.addEventListener('forkcast:lock', update);

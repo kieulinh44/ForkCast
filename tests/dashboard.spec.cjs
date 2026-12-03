@@ -134,6 +134,7 @@ test('menu photo previews locally and rejects unsupported, oversized, and corrup
 
 test('restaurant menu links can be saved, restored, opened, and removed safely', async ({ page }) => {
   await page.goto('/#menu');
+  await page.locator('#saved-restaurants > summary').click();
   const input = page.getByLabel('Restaurant menu link');
   await expect(input).toBeEnabled();
   await expect(page.locator('#saved-menu-empty')).toBeVisible();
@@ -152,6 +153,7 @@ test('restaurant menu links can be saved, restored, opened, and removed safely',
   await expect(popup).toHaveURL('https://example.com/menu?dinner=1');
   await popup.close();
   await page.reload();
+  await page.locator('#saved-restaurants > summary').click();
   await expect(input).toHaveValue('https://example.com/menu?dinner=1');
   await input.fill('javascript:alert(1)');
   await expect(page.locator('.saved-menu-url')).toHaveText('https://example.com/menu?dinner=1');
@@ -159,7 +161,7 @@ test('restaurant menu links can be saved, restored, opened, and removed safely',
   await expect(page.locator('#menu-link-message')).toContainText('http:// or https://');
   await expect(openLink).toHaveAttribute('href', 'https://example.com/menu?dinner=1');
   await page.getByRole('button', { name: 'Remove saved link' }).click();
-  await expect(input).toHaveValue('');
+  await expect(input).toHaveValue('javascript:alert(1)');
   await expect(openLink).toBeHidden();
   await expect(page.locator('#saved-menu-empty')).toBeVisible();
   await page.reload();

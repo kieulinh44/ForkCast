@@ -3,6 +3,7 @@ const fs=require('node:fs/promises');const path=require('node:path');
 
 // Synthetic guests and API responses only; never contact a model or user database.
 async function setup(page,options={}){
+ await page.addInitScript(()=>{window.menuScrolls=[];const original=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(options){window.menuScrolls.push({id:this.id,block:options?.block});return original.call(this,options);};});
  const state={profile:{budget:'15',currency:'USD'},mood:'Comforting',craving:'',feedback:[],menuUrl:'',menuUrls:[]};
  const menu={restaurant_name:'Sample cafe',source:'website',reviewed:true,currency:'USD',source_url:'https://sample.example/menu',source_requested_url:'https://sample.example/',source_type:'html',source_discovered:true,warnings:['Partial import: some source pages or batches were unreadable, unfinished, or exceeded a safe limit. Recommendations use only the successfully imported saved dishes; check the source for missing sections.'],items:Array.from({length:37},(_,i)=>({id:`dish-${i}`,name:`Sample dish ${i+1}`,description:'Tomato and herbs',price:12,price_note:''})),import_summary:{status:'partial',completed_batches:30,total_batches:30,failed_batches:0,processed_pages:0,total_pages:0,limits_reached:true},...options.menu};
  const api={calls:[],errors:[],envelope:{menu,menu_revision:1,state_revision:1,recommendations:null,context_changed:false}};
@@ -32,8 +33,10 @@ async function setup(page,options={}){
 
 test('menu instructions are short plain language with essential safety guidance',async({page})=>{
  await setup(page);
- await expect(page.locator('#menu-import-help')).toHaveText('Add a photo or link, check the dishes, then save your menu.');
- await expect(page.locator('#menu-review-help')).toHaveText('Check dish names and prices. Fix any mistakes, then save. Leave prices blank if you’re unsure.');
+ await expect(page.locator('#import-menu')).toHaveText('Upload menu');
+ await expect(page.locator('#menu-file')).toBeVisible();
+ await expect(page.locator('#menu-url')).toBeVisible();
+ await expect(page.locator('#menu-review-help')).toHaveText('Check the dishes and prices. Edit anything that needs fixing.');
  await expect(page.locator('#menu-review-safety')).toHaveText('For allergies, confirm ingredients and cross-contact with restaurant staff.');
 });
 
@@ -84,7 +87,9 @@ test('photo upload uses the same filled bar and completes only after review is r
  await expect(page.locator('#menu-preview')).toBeVisible();
  await expect(page.locator('#menu-progress')).toBeHidden();
  expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(0);
+ expect(await page.evaluate(()=>window.menuScrolls)).toEqual([]);
  await page.locator('#import-menu').click();
+ await expect.poll(()=>page.evaluate(()=>window.menuScrolls.filter(s=>s.id==='menu-progress'))).toEqual([{id:'menu-progress',block:'nearest'}]);
  await expect.poll(()=>!!held).toBe(true);
  const bar=page.locator('#menu-progress-bar');
  await expect(bar).toHaveAttribute('max','3');await expect(bar).toHaveAttribute('value','1');
@@ -95,6 +100,7 @@ test('photo upload uses the same filled bar and completes only after review is r
  api.envelope.menu={restaurant_name:'Sample photo',source:'photo',reviewed:false,currency:'USD',warnings:[],items:[api.envelope.menu.items[0]]};api.envelope.menu_revision++;
  await held.fulfill({json:api.envelope});
  await expect(bar).toHaveAttribute('value','3');await expect(page.locator('#menu-progress')).toHaveAttribute('data-state','complete');
+ await expect(page.locator('#catalog-dirty')).toHaveText('1 dish · Review, then save');
  await expect(page.locator('#menu-progress-note')).toHaveText('Check the dishes, then save your menu.');
  await expect(page.locator('#generate-recommendations')).toBeDisabled();
  expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(1);expect(api.errors).toEqual([]);
@@ -107,6 +113,7 @@ test('link progress uses real completed parts and retains partial coverage below
  await page.route('**/api/menu/import-jobs/test-job',route=>route.fulfill({json:{job}}));
  await page.locator('#menu-url').fill('https://sample.example/menu');await page.locator('#import-menu').click();
  await expect(page.locator('#cancel-import')).toBeEnabled();
+ expect(await page.evaluate(()=>window.menuScrolls.filter(s=>s.id==='menu-progress'))).toEqual([{id:'menu-progress',block:'nearest'}]);
  await expect(page.locator('#menu-progress-percent')).toHaveText('Step 1 of 3');
  await expect(page.locator('#menu-progress-bar')).toHaveAttribute('value','0');
  job={...job,phase:'extracting',total_batches:4,completed_batches:1,item_count:10};await page.clock.runFor(800);
@@ -130,6 +137,7 @@ test('uploaded PDF gets staged progress without automatically uploading on selec
  await page.locator('#pdf-file').setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 synthetic UI fixture')});
  await expect(page.locator('#menu-progress')).toBeHidden();expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(0);
  await page.locator('#import-menu').click();await expect.poll(()=>!!held).toBe(true);
+ expect(await page.evaluate(()=>window.menuScrolls.filter(s=>s.id==='menu-progress'))).toEqual([{id:'menu-progress',block:'nearest'}]);
  await expect(page.locator('#menu-progress-bar')).toHaveAttribute('value','1');await expect(page.locator('#menu-progress')).toBeVisible();
  await held.fulfill({status:504,json:{detail:'private provider text'}});
  await expect(page.locator('#menu-progress')).toBeHidden();await expect(page.locator('#save-reviewed')).toBeEnabled();
@@ -142,6 +150,7 @@ test('clear immediately resets upload progress without waiting for a background 
  await page.route('**/api/menu/import-upload',route=>{held=route;});
  await page.locator('#pdf-file').setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF synthetic')});
  await page.locator('#import-menu').click();await expect.poll(()=>!!held).toBe(true);
+ expect(await page.evaluate(()=>window.menuScrolls.filter(s=>s.id==='menu-progress'))).toEqual([{id:'menu-progress',block:'nearest'}]);
  await expect(page.locator('#menu-progress')).toBeVisible();
  await page.route('**/api/menu',route=>{refresh=route;});
  const cleared=await page.evaluate(()=>{window.dispatchEvent(new Event('forkcast:cleared'));return document.getElementById('menu-progress').hidden;});

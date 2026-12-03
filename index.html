@@ -188,84 +188,63 @@
 </nav>
 <p class="eyebrow">STEP 2 / RESTAURANT MENU</p>
 <h1 id="menu-title">Add the restaurant’s menu.</h1>
-<p class="lede">Add a menu photo or restaurant link. You can also enter dishes yourself.</p>
-<div class="panel menu-input-panel">
-<span class="outline-label">CHOOSE ONE WAY TO ADD IT</span>
-<h2>Upload a restaurant menu</h2>
-<p class="muted">Choose a photo or paste a menu link, then click Upload menu.</p>
-<input id="pdf-file" type="file" accept="application/pdf" hidden>
-<button id="read-pdf" class="primary legacy-action" type="button" hidden disabled>Read uploaded PDF</button>
+<p class="lede">Add a menu, check the dishes, then choose what to eat.</p>
+<section class="panel menu-input-panel" aria-labelledby="menu-input-title">
+<div class="menu-section-heading"><h2 id="menu-input-title">Choose a photo or link</h2></div>
 <div class="menu-input-options">
 <div class="menu-input-option">
-<strong>Menu photo</strong>
-<span class="menu-input-detail">JPEG, PNG, or WebP · up to 10 MB</span>
-<label class="upload-zone" for="menu-file">
-<strong>Choose a menu photo</strong>
-<input id="menu-file" type="file" accept="image/jpeg,image/png,image/webp">
-</label>
+<label class="upload-zone" for="menu-file"><strong>Menu photo</strong><span>JPG, PNG, or WebP · up to 10 MB</span><input id="menu-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
 <img id="menu-preview" hidden alt="Your uploaded restaurant menu">
-<button type="button" class="secondary" id="remove-photo" hidden>Remove photo</button>
-<button id="analyze-menu" class="primary legacy-action" type="button" disabled>Analyze photo with AI</button>
+<button type="button" class="text-button" id="remove-photo" hidden>Remove photo</button>
+<button id="analyze-menu" class="primary legacy-action" type="button" hidden disabled>Analyze photo with AI</button>
 </div>
 <div class="menu-input-option menu-link-option">
-<strong>Restaurant link</strong>
-<span class="menu-input-detail">Public menu URL or restaurant homepage</span>
 <form id="menu-link-form" novalidate>
 <label for="menu-url">Restaurant menu link</label>
 <input id="menu-url" name="menuUrl" type="url" maxlength="2048" placeholder="https://restaurant.example/menu" aria-describedby="menu-link-help menu-link-message">
-<p id="menu-link-help" class="muted">Upload menu reads the dishes. Save menu link keeps a bookmark for later.</p>
-<div class="menu-link-actions">
-<button id="import-menu" class="primary" type="button" disabled>Upload menu</button>
-<button class="secondary" type="submit">Save menu link</button>
-</div>
-<p id="menu-import-status" class="muted" aria-hidden="true"></p>
-<div class="menu-link-actions"><button id="check-import" class="secondary" type="button" hidden>Check import status</button><button id="cancel-import" class="secondary" type="button" hidden>Cancel menu reading</button><button id="retry-import" class="secondary" type="button" hidden>Retry failed or unfinished batches</button></div>
+<div class="menu-bookmark-action"><button class="text-button" type="submit">Save menu link</button><span id="menu-link-help" class="muted">Keep it for another visit.</span></div>
 <p id="menu-link-message" role="status" class="muted"></p>
-<section class="saved-menu panel" aria-labelledby="saved-menu-title">
-<div class="section-heading"><h2 id="saved-menu-title">Saved restaurant links</h2></div>
-<p id="saved-menu-empty" class="muted">No restaurant link saved yet. Paste a link above and choose Save menu link.</p>
-<div id="saved-menu-details" hidden>
-<p id="saved-menu-status" class="saved-menu-status"></p>
-<ul id="saved-menu-list" class="saved-menu-list" aria-label="Saved menus"></ul>
-<p class="muted saved-menu-help">Keep up to 50 restaurant links. Each Read saved menu, Visit website, or Remove action applies only to its own entry.</p>
-</div>
-</section>
 </form>
 </div>
 </div>
-<p id="menu-message" role="status"></p>
-<div class="stage-actions"><button id="manual-menu" class="secondary" type="button" disabled>Enter menu manually</button></div>
-<p class="safety">Explicit AI actions send sample photos and saved preferences to class services over unencrypted HTTP. Do not use private photos or real private allergy data. Selecting a photo alone does not upload it.</p>
+<div class="menu-input-secondary">
+<button id="manual-menu" class="text-button" type="button" disabled>Enter menu manually</button>
+<input id="pdf-file" type="file" accept="application/pdf" hidden>
+<button id="read-pdf" class="primary legacy-action" type="button" hidden disabled>Read uploaded PDF</button>
+</div>
+<div class="menu-upload-action">
+<button id="import-menu" class="primary" type="button" disabled>Upload menu</button>
 <div id="menu-progress" class="menu-progress workflow-progress" hidden role="status" aria-live="polite"><div class="workflow-progress-heading"><label id="menu-progress-label" for="menu-progress-bar">Adding your menu</label><span id="menu-progress-percent"></span></div><progress id="menu-progress-bar" max="3" value="0" aria-describedby="menu-progress-note"></progress><p id="menu-progress-note"></p><p class="progress-basis">Progress follows completed steps or menu parts read.</p></div>
+<p id="menu-import-status" class="muted" aria-hidden="true"></p>
+<div class="menu-import-controls"><button id="check-import" class="secondary" type="button" hidden>Check import status</button><button id="cancel-import" class="secondary" type="button" hidden>Cancel menu reading</button><button id="retry-import" class="secondary" type="button" hidden>Retry failed or unfinished batches</button></div>
+<p id="menu-message" role="status"></p>
 <p id="workflow-message" role="status" aria-live="polite"></p><button id="retry-menu" class="secondary" type="button" hidden>Retry loading menu</button>
 <div id="menu-job-details"></div>
 </div>
-<form id="menu-editor" class="panel" hidden>
-<span class="outline-label">CHECK EVERY DISH</span><h2>Review the menu</h2>
-<p id="menu-review-help">Check dish names and prices. Fix any mistakes, then save. Leave prices blank if you’re unsure.</p>
+<p class="menu-privacy muted">Use sample menus and preferences only. AI services use unencrypted HTTP.</p>
+</section>
+<form id="menu-editor" class="panel menu-review-panel" hidden>
+<div class="review-save-bar" aria-label="Menu review actions">
+<p id="catalog-dirty" role="status"></p>
+<div class="menu-review-actions"><button id="save-reviewed" class="secondary" type="submit">Save reviewed menu</button><button class="primary" id="continue-menu" type="button" data-view="picks">Continue to dish recommendations <span aria-hidden="true">→</span></button></div>
+<p id="menu-action-status" role="status" aria-live="polite"></p>
+</div>
+<div class="menu-section-heading"><h2>Review the menu</h2><p id="review-status" role="status"></p></div>
+<p id="menu-review-help" class="muted">Check the dishes and prices. Edit anything that needs fixing.</p>
 <p id="menu-review-safety" class="muted">For allergies, confirm ingredients and cross-contact with restaurant staff.</p>
-<p id="review-status" role="status"></p>
-<div id="menu-notes"></div>
-<div id="menu-source" class="menu-source" hidden></div>
+<div id="menu-notes"></div><div id="menu-source" class="menu-source" hidden></div>
 <div class="form-grid"><label>Restaurant name<input id="restaurant-name" maxlength="160"></label><label>Menu currency<select id="menu-currency"><option value="">Unknown currency</option><option>USD</option><option>CAD</option><option>EUR</option><option>GBP</option><option>AUD</option><option>JPY</option><option>INR</option><option>CNY</option><option>MXN</option></select></label></div>
 <div class="catalog-filters"><label>Search all dishes<input id="catalog-search" type="search" placeholder="Name, description, or category"></label><label>Category<select id="catalog-category"><option value="">All categories</option></select></label><label class="catalog-check"><input id="catalog-unknown" type="checkbox">Unknown prices only</label></div>
 <div id="menu-dishes"></div>
 <nav class="catalog-pagination" aria-label="Menu pages"><button id="catalog-prev" class="secondary" type="button">Previous</button><span id="catalog-count" role="status"></span><button id="catalog-next" class="secondary" type="button">Next</button></nav>
-<div class="menu-link-actions"><button id="add-dish" class="secondary" type="button">Add dish</button><button id="clear-menu" class="text-button" type="button">Clear menu and recommendations</button></div>
-<div class="review-save-bar"><p id="catalog-dirty" role="status"></p><button id="save-reviewed" class="primary" type="submit">Save reviewed menu</button></div>
+<div class="menu-review-tools"><button id="add-dish" class="secondary" type="button">Add dish</button><button id="clear-menu" class="text-button" type="button">Clear menu and recommendations</button></div>
 </form>
-<div class="notice">
-<strong>Next: check your menu</strong>
-<p id="menu-import-help">Add a photo or link, check the dishes, then save your menu.</p>
-</div>
-<button class="text-button" data-view="mood">Back: change your craving <span aria-hidden="true">→</span>
-</button>
-</div>
-<div class="stage-actions">
-<button class="primary" id="continue-menu" data-view="picks">Continue to dish recommendations <span aria-hidden="true">→</span>
-</button>
-<p class="muted">Save your menu to continue. Choose your recommendations in the next step.</p>
-</div>
+<details id="saved-restaurants" class="saved-menu panel menu-restaurants">
+<summary><span id="saved-menu-title">Saved restaurants</span></summary>
+<p id="saved-menu-empty" class="muted">No saved restaurants yet.</p>
+<div id="saved-menu-details" hidden><p id="saved-menu-status" class="saved-menu-status"></p><ul id="saved-menu-list" class="saved-menu-list" aria-label="Saved menus"></ul></div>
+</details>
+<button class="text-button menu-back-link" data-view="mood">← Change your craving</button>
 </section>
 <section id="view-mood" class="view" hidden aria-labelledby="mood-title">
 <nav class="flow-progress" aria-label="Choose a dish steps">

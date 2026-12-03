@@ -32,7 +32,7 @@ async function setup(page, menu = null) {
   await expect(page.locator('#manual-menu')).toBeEnabled();
   return api;
 }
-async function read(page,url='https://diner.example/'){await page.locator('#menu-url').fill(url);await page.getByRole('button',{name:'Read menu from link',exact:true}).click();}
+async function read(page,url='https://diner.example/'){await page.locator('#menu-url').fill(url);await page.locator('#import-menu').click();}
 test('explicit current URL import requires saved review and retains website provenance after reload',async({page})=>{
  const api=await setup(page);
  await page.locator('#menu-url').fill('https://old.example/menu');await page.getByRole('button',{name:'Save menu link',exact:true}).click();
@@ -90,7 +90,7 @@ for(const [name,override] of [
 });
 test('browser-only preview keeps link saving and opening without claiming import',async({page})=>{
  // Multi-link UI replaces the legacy singleton Open/Remove controls with per-entry actions.
- await page.goto('/#menu');await expect(page.locator('#import-menu')).toBeDisabled();await expect(page.locator('#workflow-message')).toContainText('browser-only preview');await page.locator('#menu-url').fill('https://diner.example/menu');await page.getByRole('button',{name:'Save menu link',exact:true}).click();await expect(page.locator('#saved-menu-list a')).toHaveAttribute('href','https://diner.example/menu');await page.reload();await expect(page.locator('#saved-menu-list a')).toHaveAttribute('href','https://diner.example/menu');await page.locator('[data-remove-menu-url]').click();await expect(page.locator('#saved-menu-list a')).toHaveCount(0);await expect(page.locator('#menu-url')).toHaveValue('');
+ await page.goto('/#menu');await expect(page.locator('#import-menu')).toBeDisabled();await expect(page.locator('#workflow-message')).toContainText('browser-only preview');await page.locator('#menu-url').fill('https://diner.example/menu');await page.getByRole('button',{name:'Save menu link',exact:true}).click();await expect(page.locator('#saved-menu-list a')).toHaveAttribute('href','https://diner.example/menu');await page.reload();await expect(page.locator('#saved-menu-list a')).toHaveAttribute('href','https://diner.example/menu');await page.locator('#saved-restaurants > summary').click();await page.locator('[data-remove-menu-url]').click();await expect(page.locator('#saved-menu-list a')).toHaveCount(0);await expect(page.locator('#menu-url')).toHaveValue('https://diner.example/menu');await page.reload();await expect(page.locator('#menu-url')).toHaveValue('');
 });
 test('website source URL and editor stay inside 320px geometry',async({page},testInfo)=>{
  await page.setViewportSize({width:320,height:900});const menu=website();menu.source_url='https://diner.example/'+ 'long-menu-name'.repeat(45)+'.pdf';await setup(page,menu);
@@ -155,27 +155,29 @@ for(const outcome of ['failed','canceled'])test(`${outcome} mobile import never 
 
 test('partial website menu notice stays visible through save reload and recommendations with 40 dishes',async({page},testInfo)=>{
  const notice='Partial menu: only the first 40 of 41 verified extracted dishes are available. This is not guaranteed to be the total number of dishes on the website. Recommendations use only the saved dishes; check the source menu for others.';
+ async function coverage(selector){const source=page.locator(selector);await expect(source.locator('.menu-coverage-note')).toBeVisible();await expect(source.locator('.menu-coverage-note')).toHaveText('Some dishes may be missing. Compare with the original menu.');const details=source.locator('details');if(!await details.evaluate(el=>el.open))await details.locator('summary').click();await expect(details.getByText(notice,{exact:true})).toBeVisible();await expect(details).toContainText('40 of 41 extracted dishes retained');}
  const api=await setup(page);const menu=website();
  menu.items=Array.from({length:40},(_,i)=>({...menu.items[0],id:`partial-${i}`,name:`Dish ${i}`}));
  menu.extracted_item_count=41;menu.warnings=[notice,'Imported menu may be incomplete, outdated, or incorrect.'];api.importMenu=menu;
  await read(page);await expect(page.locator('.catalog-row')).toHaveCount(10);await expect(page.locator('#catalog-count')).toContainText('40 total');
- await expect(page.locator('#review-status')).toContainText(notice);
+ await coverage('#menu-source');
  await expect(page.locator('#add-dish')).toBeEnabled();
  await page.locator('#save-reviewed').click();await expect(page.locator('#continue-menu')).toBeEnabled();
  expect(Object.keys(api.calls[1].body.menu).sort()).toEqual(['currency','items','restaurant_name']);
  expect(api.calls[1].body.menu.items).toHaveLength(40);
- await expect(page.locator('#review-status')).toContainText(notice);
- await page.reload();await expect(page.locator('#review-status')).toContainText(notice);
+ await coverage('#menu-source');
+ await page.reload();await coverage('#menu-source');
  await expect(page.locator('.catalog-row')).toHaveCount(10);await expect(page.locator('#catalog-count')).toContainText('40 total');
  await page.locator('#continue-menu').click();await page.locator('#generate-recommendations').click();
- await expect(page.locator('#recommendation-results')).toContainText(notice);
- await page.reload();await expect(page.locator('#recommendation-results')).toContainText(notice);
+ await coverage('#recommendation-source');
+ await page.reload();await coverage('#recommendation-source');
  await page.screenshot({path:testInfo.outputPath('partial-menu-results.png'),fullPage:true});
 });
 
 test('main journey and menu introduction describe explicit public link reading honestly',async({page})=>{
  await setup(page);
- await expect(page.locator('#view-menu > .lede')).toContainText('restaurant link');
+ await expect(page.locator('#view-menu > .lede')).toHaveText('Add a menu, check the dishes, then choose what to eat.');
+ await expect(page.locator('#menu-link-help')).toContainText('Save menu link only bookmarks it.');
  await expect(page.locator('#view-menu > .lede')).not.toContainText('save-only');
  await page.goto('/#overview');
  await expect(page.locator('#view-overview')).not.toContainText('Website links save only');

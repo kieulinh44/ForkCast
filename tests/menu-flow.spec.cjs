@@ -47,7 +47,7 @@ test('photo stays local until Analyze, then editable extraction saves exact IDs 
   await page.locator('#menu-file').setInputFiles({name:'menu.png',mimeType:'image/png',buffer:png});
   await expect(page.locator('#menu-preview')).toBeVisible();
   expect(api.calls.filter(c=>c.path.endsWith('/extract'))).toHaveLength(0);
-  await page.getByRole('button',{name:'Analyze photo with AI'}).click();
+  await page.locator('#import-menu').click();
   await expect((await dishField(page, 'name', 0))).toHaveValue('Soup <script>');
   await expect(page.locator('#continue-menu')).toBeDisabled();
   await (await dishField(page, 'name', 0)).fill('Corrected soup <img src=x>');
@@ -160,7 +160,7 @@ test('dish editor uses a compact desktop grid and stacks without overflow at 320
 for (const retry of [false, true]) test(`explicit manual replacement of a photo records manual provenance (retry=${retry})`, async ({ page }) => {
   const api = await setup(page);
   await page.locator('#menu-file').setInputFiles({name:'menu.png',mimeType:'image/png',buffer:png});
-  await page.locator('#analyze-menu').click();
+  await page.locator('#import-menu').click();
   await expect((await dishField(page, 'name', 0))).toHaveValue('Soup <script>');
   page.once('dialog', dialog => dialog.dismiss());
   await page.locator('#manual-menu').click();
