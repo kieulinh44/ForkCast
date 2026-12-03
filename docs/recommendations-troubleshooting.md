@@ -12,6 +12,14 @@ Menu-photo reading uses the vision service. Recommendations use the explicitly s
 
 A service appearing in GET /models proves model listing/configuration, not that a completion can finish. App/database health is also not an inference test. Do not solve a text-service outage by repeatedly uploading the same image, replacing the saved menu, disabling restrictions, silently using another provider or inventing fallback recommendations.
 
+## Per-dish learned-taste tag validation
+
+A valid dish ID and exact menu quote can still be rejected if the model adds an unsupported optional context tag. Having active learned tastes does not mean every dish literally matches a confirmed like term. On base `27696b5`, a read-only copy of the saved 40-dish reviewed menu reproduced a 502: all three selected IDs and evidence quotes were valid, but one selection incorrectly included `learned`.
+
+Ranking now includes a server-computed `allowed_match_tags` list for each candidate, using the same helper as strict result validation. The response schema example starts with an empty tag list, and the model is instructed to copy only that selected dish's permitted tags, not infer permissions from semantic similarity or another candidate. Unsupported tags still fail validation. Dish IDs, exact evidence, hard restrictions, budget screening, revision checks, service routing, and explicit-only requests remain unchanged; no fallback dishes or automatic retries were added.
+
+Verification: the failing per-candidate prompt regression went red before the fix; 82 focused ranking/routing/source/personalization tests then passed. The same copied 40-dish menu returned three validated recommendations without changing its original workspace. A separate synthetic real-browser → backend → model check passed with an active learned taste, one explicit ranking request, one grounded recommendation, budget enforcement and reload persistence; its disposable workspace was cleared. The normal localhost app was consistently backed up and gracefully refreshed with both existing service-role overrides preserved. All saved rows and the existing `.env` matched the backup before synthetic testing. This is not a full-suite or public-demo verification.
+
 ## Safe user-facing failure categories
 
 Recommendation errors should distinguish:

@@ -212,6 +212,16 @@ class Selections(StrictModel):
     selections: Annotated[list[Selection], Field(max_length=3)]
 
 
+def allowed_match_tags(item, state):
+    """Use the same per-dish tag permissions for prompting and validation."""
+    profile = state.get('profile', {})
+    tags = ['craving'] if state.get('craving', '').strip() or state.get('mood', '').strip() else []
+    tags.extend(tag for tag in ('favorites', 'spice') if profile.get(tag, '').strip())
+    if learned_matches(item, state, 'like'):
+        tags.append('learned')
+    return tags
+
+
 def build_recommendations(menu, state, selected, excluded, *, shortlist_ids=None):
     try:
         parsed = Selections.model_validate(selected)
@@ -232,12 +242,8 @@ def build_recommendations(menu, state, selected, excluded, *, shortlist_ids=None
                 raise ValueError('Evidence mismatch')
             if len(entry.match_tags) != len(set(entry.match_tags)):
                 raise ValueError('Duplicate tags')
-            for tag in entry.match_tags:
-                supported = (bool(learned_matches(item, state, 'like')) if tag == 'learned'
-                             else bool(state.get('craving','').strip() or state.get('mood','').strip()) if tag == 'craving'
-                             else bool(profile.get(tag,'').strip()))
-                if not supported:
-                    raise ValueError('Unsupported context tag')
+            if not set(entry.match_tags).issubset(allowed_match_tags(item, state)):
+                raise ValueError('Unsupported context tag')
             reason = 'Menu evidence: “' + entry.evidence + '”.'
             phrases = {'craving':'saved craving','favorites':'saved favorites','spice':'saved spice preference','learned':'confirmed learned taste preferences'}
             if entry.match_tags:
