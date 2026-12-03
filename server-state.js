@@ -27,6 +27,8 @@
         root.ForkCastAuth?.assertWorkspace?.(identity);
         root.ForkCastAuth?.requireReload?.(response.status);
         if (!response.ok) {
+          let detail = null;
+          try { const body = await response.json(); detail = body && typeof body.detail === 'string' && body.detail !== 'Invalid request' ? body.detail : null; } catch { /* non-JSON error body */ }
           const messages = {
             401: 'Session expired. Reload to reconnect or sign in; your current input is still here.',
             403: 'Your guest session expired. Reload before saving; your current input is still here.',
@@ -35,7 +37,7 @@
             422: 'These details could not be saved. Check field lengths, rating, and photo size.',
             503: 'Server storage is unavailable. Your current input is still here; retry when it is available.'
           };
-          const error = new Error(messages[response.status] || 'The server could not complete this request. Your current input is still here.');
+          const error = new Error(detail || messages[response.status] || 'The server could not complete this request. Your current input is still here.');
           error.status = response.status;
           throw error;
         }
