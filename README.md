@@ -8,7 +8,64 @@
 
 The intended flow is **Cravings → Restaurant menu → Dish recommendations**. Tell ForkCast what you want to eat, provide the restaurant's menu, and receive suggestions based on that menu, your preferences, dietary requirements, and budget. Taste profile and Meal history are supporting destinations.
 
-## Current checkpoint: step 6 — protected temporary HTTPS classroom demo
+## Implementation status
+
+ForkCast currently supports the Cravings → Restaurant menu → Dish recommendations flow. The application includes photo extraction, public menu-link importing, selectable-text PDF support behind public links, manual entry, editable menu review, grounded recommendations, saved guest workspaces, meal reviews, preference learning, optional accounts, and the temporary classroom demo. Known limits and service availability are documented below; configured AI services are not guaranteed to be reachable at every moment.
+
+## README report and submission documentation
+
+This README is both the project report and the app documentation. The agent may draft it, but the team must verify every claim against the finished application, test results, and repository before submission. The team should describe findings in its own words rather than treating generated text as evidence.
+
+### Team collaboration and submission
+
+- Use this shared GitHub repository for the final code and documentation.
+- Organize substantial work with GitHub issues.
+- Use branches and pull requests so teammates can review changes before they are combined.
+- Every teammate should make a meaningful contribution and review a teammate's work.
+- Submit one repository link per team on Canvas and confirm the link works before submitting.
+- Include the source code, this README, supporting documentation, the SVG architecture diagram, screenshots, saved verification results, dependencies, and configuration instructions.
+- Keep API keys, `.env` files, guest data, databases, cookies, and private service credentials out of Git.
+
+### Setup and use
+
+The complete local setup is documented in [Run the actual app locally](#run-the-actual-app-locally). It covers Python/`uv` setup, private endpoint configuration, launching the FastAPI server, the restricted browser-only preview, the synthetic endpoint check, and the test commands.
+
+The finished ForkCast app supports:
+
+- Choosing a craving and saving a taste profile.
+- Adding a menu photo and explicitly analyzing it with Qwen Vision.
+- Reading a public restaurant link, including readable HTML and linked menu documents.
+- Entering dishes manually when a source cannot be read.
+- Reviewing, editing, adding, and removing extracted dishes before saving.
+- Generating recommendations only from the saved reviewed menu.
+- Saving meal reviews and using eligible confirmed review context for future ranking.
+- Optional account registration and guest-workspace transfer.
+
+ForkCast does **not** implement general document question-answering, quiz generation, or slide-image retrieval. The README therefore does not claim those features; its documentation matches the actual restaurant-menu application. Scanned/image-only PDFs without a text layer and JavaScript-only or blocked websites may require a menu photo, a direct readable source, or manual entry.
+
+### Architecture diagram
+
+The final architecture diagram is stored in the repository and embedded here:
+
+![ForkCast architecture](docs/architecture.svg)
+
+It shows document/menu preparation, text and image extraction, Qwen and DeepSeek service boundaries, the user review gate, SQLite workspace storage, and recommendation generation. The diagram reflects the finished ForkCast app rather than a generic retrieval or quiz system.
+
+### Results and findings
+
+The team should complete this section with the verified results from the final test run, including the exact commit, environment, browser/device, and whether each live AI service was available. Automated tests use temporary databases and simulated upstream responses unless a command explicitly enables live model tests.
+
+At minimum, report:
+
+- The test commands and their observed pass/fail counts.
+- The photo → extraction → review → recommendation result using the synthetic menu fixture.
+- The public-link import result, including source provenance, partial coverage, unknown prices/currency, and any service timeout.
+- The account, guest-isolation, persistence, mobile, security, and failure-recovery results.
+- At least one investigated limitation or failure, such as a scanned PDF with no text layer, a JavaScript-only menu, an upstream model timeout, or an intermittent reload/search issue.
+- An interpretation in the team's own words: what the result demonstrates, what it does not demonstrate, and what a user should do when the source is unreadable.
+
+For submission, add at least two verified app screenshots under `docs/screenshots/` and embed them here with captions. Recommended evidence is one screenshot of the editable reviewed menu with source/price information and one screenshot of recommendations showing supporting menu evidence. Do not use screenshots containing credentials, API keys, guest cookies, private dietary details, or private photos.
+
 
 **Working:** the Corner Diner responsive UI, Python API, SQLite guest workspaces, profile/craving/link/review persistence, resized meal-review photos, clear-saved-data, conflict detection, and a System status screen. Separate guest cookies isolate browsers; optional email/password accounts restore their own workspace across browsers connected to the same server. Old browser-only drafts are imported only after an explicit confirmation.
 
