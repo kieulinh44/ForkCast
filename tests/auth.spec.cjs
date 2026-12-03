@@ -28,6 +28,47 @@ async function setup(page,{account=null,preview=false,holdSession=false,accounts
 }
 async function open(page){await page.locator('#account-toggle').click();await expect(page.locator('#account-panel')).toBeVisible();}
 async function credentials(page){await page.locator('#account-email').fill('sample@example.test');await page.locator('#account-password').fill('sample-password-12345');}
+
+test('account copy is concise and password limits remain compatible with existing accounts',async({page})=>{
+ const api=await setup(page);await open(page);
+ await expect(page.locator('#account-title')).toHaveText('Sign in');
+ await expect(page.locator('#account-help')).toHaveText('Sign in to return to your saved meals and preferences.');
+ await expect(page.locator('#account-help')).not.toContainText(/workspace|unverified identifiers|sample credentials/);
+ await expect(page.locator('#account-password')).toHaveAttribute('maxlength','128');
+ await expect(page.locator('#account-password-help')).not.toContainText('128');
+ await page.locator('#account-register-mode').click();await expect(page.locator('#account-title')).toHaveText('Create account');
+ await expect(page.locator('#account-password-help')).toContainText('At least 6 characters');await expect(page.locator('#account-transfer')).not.toBeChecked();
+ await expect(page.locator('#account-info')).toHaveJSProperty('open',false);
+ expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(0);
+});
+
+test('password visibility never submits or changes the password and resets when closing or switching modes',async({page})=>{
+ const api=await setup(page);await open(page);const password=page.locator('#account-password');await password.fill('  sample passphrase for testing  ');
+ await page.getByRole('button',{name:'Show password',exact:true}).click();await expect(password).toHaveAttribute('type','text');await expect(password).toHaveValue('  sample passphrase for testing  ');
+ await page.getByRole('button',{name:'Hide password',exact:true}).click();await expect(password).toHaveAttribute('type','password');
+ await page.getByRole('button',{name:'Show password',exact:true}).click();await page.locator('#account-register-mode').click();await expect(password).toHaveAttribute('type','password');await expect(password).toHaveValue('');
+ await password.fill('sample-only-password');await page.getByRole('button',{name:'Show password',exact:true}).click();await page.locator('#account-close').click();await open(page);await expect(password).toHaveAttribute('type','password');await expect(password).toHaveValue('');
+ expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(0);
+});
+
+test('continue as guest closes the account panel without changing identity or dining input',async({page})=>{
+ const api=await setup(page);await page.locator('[name=craving]').fill('Keep my guest lunch');await open(page);await page.locator('#account-guest').click();
+ await expect(page.locator('#account-panel')).toBeHidden();await expect(page.locator('[name=craving]')).toHaveValue('Keep my guest lunch');expect(api.calls.filter(c=>c.method!=='GET')).toHaveLength(0);
+});
+
+test('a 128-character password is submitted intact rather than shortened by the presentation',async({page})=>{
+ const api=await setup(page);api.fail=401;await open(page);await page.locator('#account-email').fill('sample@example.test');const password='x'.repeat(128);await page.locator('#account-password').fill(password);page.on('dialog',d=>d.accept());await page.locator('#account-submit').click();await expect(page.locator('#account-message')).toContainText('Sign-in failed');expect(api.calls.find(c=>c.p==='/api/auth/login').body.password).toBe(password);
+});
+
+for(const width of [320,390,768,1440])test(`sign-in and registration keep aligned single-column controls at ${width}px`,async({page})=>{
+ await page.setViewportSize({width,height:950});const api=await setup(page);await open(page);
+ for(const mode of ['login','register']){
+  await page.locator(`#account-${mode}-mode`).click();
+  const geometry=await page.evaluate(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};const header=document.querySelector('#account-panel .section-heading').getBoundingClientRect();return {panel:rect('account-panel'),email:rect('account-email'),password:rect('account-password'),toggle:rect('account-password-toggle'),submit:rect('account-submit'),title:rect('account-title'),close:rect('account-close'),headerHeight:header.height,overflow:document.documentElement.scrollWidth>innerWidth};});
+  expect(geometry.overflow).toBe(false);expect(geometry.panel.width).toBeLessThanOrEqual(561);expect(Math.abs(geometry.email.x-geometry.password.x)).toBeLessThan(1);expect(Math.abs(geometry.email.width-geometry.password.width)).toBeLessThan(1);expect(geometry.password.y).toBeGreaterThan(geometry.email.bottom);expect(geometry.toggle.x).toBeGreaterThan(geometry.password.x);expect(geometry.toggle.right).toBeLessThanOrEqual(geometry.password.right);expect(geometry.toggle.height).toBeGreaterThanOrEqual(44);expect(geometry.close.width).toBeGreaterThanOrEqual(44);expect(geometry.headerHeight).toBeLessThanOrEqual(Math.max(geometry.title.height,geometry.close.height)+1);expect(geometry.submit.right).toBeLessThan(geometry.panel.right);expect(geometry.submit.y).toBeGreaterThan(geometry.password.bottom);
+ }
+ expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(0);
+});
 test('authenticated menu, personalization and import recovery GETs carry workspace identity',async({page})=>{
  const api=await setup(page,{account:{id:'a',email:'sample@example.test',email_verified:false}});
  await expect.poll(()=>api.calls.filter(c=>['/api/menu','/api/personalization','/api/menu/import-jobs/active'].includes(c.p)).length).toBeGreaterThanOrEqual(3);
@@ -61,7 +102,7 @@ test('cross-tab identity signal locks old drafts and discards unrelated pending 
 test('sign-in fully reloads into account-owned workspace with honest storage copy and no guest merge',async({page})=>{
  const api=await setup(page);await page.locator('[name=craving]').fill('Unsaved guest craving');await open(page);await credentials(page);await expect(page.locator('#account-transfer-label')).toBeHidden();let warning='';page.on('dialog',d=>{warning=d.message();return d.accept();});const before=api.calls.filter(c=>c.p==='/api/auth/session').length;await page.locator('#account-submit').click();
  await expect.poll(()=>api.calls.filter(c=>c.p==='/api/auth/session').length).toBeGreaterThan(before);await expect(page.locator('[name=craving]')).toHaveValue('');expect(warning).toContain('Unsaved dining edits');expect(api.calls.find(c=>c.p==='/api/auth/login').body).toEqual({email:'sample@example.test',password:'sample-password-12345'});
- await page.goto('http://forkcast.test/#system');await expect(page.locator('#guest-storage-description')).toContainText('account');await expect(page.locator('#guest-storage-description')).not.toContainText('There are no accounts');await expect(page.getByRole('heading',{name:'Your account workspace',exact:true})).toBeVisible();await open(page);await expect(page.locator('#account-status')).toContainText('Email not verified');await expect(page.locator('#account-form')).toBeHidden();
+ await page.goto('http://forkcast.test/#system');await expect(page.locator('#guest-storage-description')).toContainText('account');await expect(page.locator('#guest-storage-description')).not.toContainText('There are no accounts');await expect(page.getByRole('heading',{name:'Your account workspace',exact:true})).toBeVisible();await open(page);await expect(page.locator('#account-status')).toHaveText('Signed in as sample@example.test');await expect(page.locator('#account-title')).toHaveText('Your account');await expect(page.locator('#account-form')).toBeHidden();await expect(page.locator('#account-guest')).toBeHidden();await page.locator('#account-info > summary').click();await expect(page.locator('#account-info')).toContainText('Email verification and password recovery aren’t available.');
 });
 test('account panel stays keyboard-usable at 320px with a compact transfer checkbox',async({page},testInfo)=>{
  await page.setViewportSize({width:320,height:850});await setup(page);await open(page);await expect(page.locator('#account-close')).toBeFocused();await page.locator('#account-register-mode').click();
@@ -108,11 +149,11 @@ test('pending shared save blocks authentication and duplicate auth submits',asyn
 test('authenticated import start, cancel and polling share identity and keep account actions locked',async({page})=>{
  await setup(page,{account:{id:'a',email:'sample@example.test',email_verified:false}});const calls=[];let started=false,job={id:'synthetic-job',status:'running',phase:'extracting',total_batches:2,completed_batches:0,failed_batches:0,total_pages:2,processed_pages:0,item_count:0,errors:[],cancel_requested:false,committed:false};
  await page.route('**/api/menu/import-jobs**',r=>{const p=new URL(r.request().url()).pathname;calls.push({p,method:r.request().method(),headers:r.request().headers()});if(r.request().method()==='POST'){started=true;if(p.endsWith('/cancel'))job={...job,status:'cancelled',cancel_requested:true};}return r.fulfill({json:{job:started?job:null}});});
- await page.evaluate(()=>location.hash='menu');await expect(page.locator('#import-menu')).toBeEnabled();await open(page);await page.locator('#menu-url').fill('https://synthetic.example/menu');await page.locator('#import-menu').click();await expect(page.locator('#cancel-import')).toBeEnabled();await expect(page.locator('#account-logout')).toBeDisabled();await expect.poll(()=>calls.filter(c=>c.method==='GET'&&!c.p.endsWith('active')).length).toBeGreaterThan(0);await page.locator('#cancel-import').click();await expect(page.locator('#account-logout')).toBeEnabled();
+ await page.evaluate(()=>location.hash='menu');await page.locator('#menu-url').fill('https://synthetic.example/menu');await expect(page.locator('#import-menu')).toBeEnabled();await open(page);await page.locator('#import-menu').click();await expect(page.locator('#cancel-import')).toBeEnabled();await expect(page.locator('#account-logout')).toBeDisabled();await expect.poll(()=>calls.filter(c=>c.method==='GET'&&!c.p.endsWith('active')).length).toBeGreaterThan(0);await page.locator('#cancel-import').click();await expect(page.locator('#account-logout')).toBeEnabled();
  for(const c of calls){expect(c.headers['x-forkcast-workspace'],c.p).toBe('account-a');if(c.method==='POST'){expect(c.headers['x-forkcast-request']).toBe('1');expect(c.headers['content-type']).toBe('application/json');}}
 });
 test('stale-tab import poll conflict stops reconnecting and requires explicit reload',async({page})=>{
- await setup(page,{account:{id:'a',email:'sample@example.test',email_verified:false}});let reads=0;const job={id:'synthetic-job',status:'running',phase:'extracting',total_batches:2,completed_batches:0,failed_batches:0,total_pages:2,processed_pages:0,item_count:0,errors:[],cancel_requested:false,committed:false};await page.route('**/api/menu/import-jobs**',r=>{const p=new URL(r.request().url()).pathname;if(p.endsWith('active'))return r.fulfill({json:{job:null}});if(r.request().method()==='POST')return r.fulfill({json:{job}});reads++;return r.fulfill({status:409,json:{detail:'identity changed'}});});await page.evaluate(()=>location.hash='menu');await expect(page.locator('#import-menu')).toBeEnabled();await page.locator('#menu-url').fill('https://synthetic.example/menu');await page.locator('#import-menu').click();await expect(page.locator('#menu-import-status')).toContainText('Reload');await expect.poll(()=>page.evaluate(()=>window.ForkCastApp.ready)).toBe(false);await page.waitForTimeout(2300);expect(reads).toBe(1);
+ await setup(page,{account:{id:'a',email:'sample@example.test',email_verified:false}});let reads=0;const job={id:'synthetic-job',status:'running',phase:'extracting',total_batches:2,completed_batches:0,failed_batches:0,total_pages:2,processed_pages:0,item_count:0,errors:[],cancel_requested:false,committed:false};await page.route('**/api/menu/import-jobs**',r=>{const p=new URL(r.request().url()).pathname;if(p.endsWith('active'))return r.fulfill({json:{job:null}});if(r.request().method()==='POST')return r.fulfill({json:{job}});reads++;return r.fulfill({status:409,json:{detail:'identity changed'}});});await page.evaluate(()=>location.hash='menu');await page.locator('#menu-url').fill('https://synthetic.example/menu');await expect(page.locator('#import-menu')).toBeEnabled();await page.locator('#import-menu').click();await expect(page.locator('#menu-import-status')).toContainText('Reload');await expect.poll(()=>page.evaluate(()=>window.ForkCastApp.ready)).toBe(false);await page.waitForTimeout(2300);expect(reads).toBe(1);
 });
 for(const width of [390,768,1440])test(`account panel and long email wrap at ${width}px`,async({page},testInfo)=>{
  await page.setViewportSize({width,height:900});await setup(page,{account:{id:'a',email:'verylong'.repeat(25)+'@example.test',email_verified:false}});await open(page);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`account-${width}.png`),fullPage:true});

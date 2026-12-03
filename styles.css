@@ -215,12 +215,32 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 12px; }
 /* The dining journey is primary; profile and history are supporting destinations. */
 /* Optional account controls reuse diner surfaces without adding a dining step. */
 #account-toggle { flex-shrink: 0; font-size: 12px; padding: 8px 12px; }
-.account-panel { overflow-wrap: anywhere; border-top: 4px solid var(--accent); }
-.account-panel .section-heading { margin-top: 0; }
+.account-panel { max-width: 560px; margin: 0 auto 24px; overflow-wrap: anywhere; border-top: 4px solid var(--accent); }
+.account-panel .section-heading { display: flex; margin: 0 0 12px; padding: 0; border: 0; align-items: center; gap: 12px; }
+.account-panel .section-heading h2 { font-size: clamp(22px, 3vw, 28px); line-height: 1.2; margin: 0; }
+.account-panel .section-heading h2::after { display: none; }
+.account-panel #account-close { flex-shrink: 0; min-width: 44px; text-align: right; }
 .account-panel small, #account-help { color: var(--muted); font-size: 13px; }
-.account-transfer { display: flex; align-items: flex-start; gap: 12px; }
+#account-status { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+#account-help { margin-bottom: 20px; font-size: 15px; }
+#account-form { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+#account-form .empty-actions, #account-submit { width: 100%; }
+.account-password-group { display: grid; gap: 7px; min-width: 0; }
+.account-password-field { position: relative; }
+#account-password { margin-top: 0; padding-right: 64px; }
+#account-password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-width: 44px; text-align: center; }
+.account-transfer { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.account-transfer span { min-width: 0; }
+.account-transfer strong, .account-transfer small { display: block; }
+.account-transfer small { margin-top: 4px; font-weight: 400; }
 .account-transfer input { flex: 0 0 22px; width: 22px; height: 22px; min-height: 22px; padding: 0; margin: 3px 0 0; }
-#account-modes { margin-bottom: 22px; }
+#account-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; margin-bottom: 22px; background: var(--hover); border: 1px solid var(--line); border-radius: 10px; }
+#account-modes button { padding: 9px 6px; border: 1px solid transparent; background: transparent; box-shadow: none; font-size: 13px; }
+#account-modes button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+#account-guest { display: block; width: 100%; margin-top: 12px; text-align: center; }
+.account-info { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.account-info summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 700; }
+.account-info p { margin: 8px 0 0; }
 #account-message { margin: 18px 0 0; font-weight: 700; }
 #account-message:empty { display: none; }
 @media (max-width: 640px) { #account-toggle { margin-left: auto; min-height: 44px; } .account-panel .empty-actions { gap: 12px; } }
@@ -824,7 +844,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); }
 #view-menu .menu-import-controls { display: flex; gap: 8px; flex-wrap: wrap; }
 #view-menu .menu-import-controls:has(> :not([hidden])) { padding-block: 4px; }
 #view-menu .menu-import-controls:not(:has(> :not([hidden]))) { display: none; }
-#view-menu .menu-privacy { margin: 12px 0 0; font-size: 12px; }
 #view-menu #menu-import-status:empty, #view-menu #menu-message:empty, #view-menu #menu-job-details:empty { display: none; }
 #view-menu .review-save-bar { top: 8px; bottom: auto; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; margin: -20px -24px 20px; padding: 14px 24px; border: 0; border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; background: var(--white); box-shadow: 0 5px 12px color-mix(in srgb, var(--ink) 8%, transparent); }
 #view-menu #catalog-dirty { flex: 1 1 150px; max-width: 240px; font-size: 12px; line-height: 1.5; }

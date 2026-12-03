@@ -51,17 +51,19 @@
 </div>
 <main id="main" tabindex="-1">
 <aside id="account-panel" class="panel account-panel" aria-labelledby="account-title" hidden>
-<div class="section-heading"><h2 id="account-title">Your account · optional</h2><button id="account-close" class="text-button" type="button">Close account panel</button></div>
+<div class="section-heading"><h2 id="account-title">Sign in</h2><button id="account-close" class="text-button" type="button" aria-label="Close account panel">Close</button></div>
 <p id="account-status" role="status">Checking account availability…</p>
-<p id="account-help" class="muted">Guest mode, or sign in to your saved workspace. Sign-in never merges guest work; emails are unverified identifiers. Use sample credentials, not a real password.</p>
+<p id="account-help" class="muted">Sign in to return to your saved meals and preferences.</p>
 <div id="account-modes" class="empty-actions"><button id="account-login-mode" class="secondary" type="button" aria-pressed="true">Sign in</button><button id="account-register-mode" class="secondary" type="button" aria-pressed="false">Create account</button></div>
 <form id="account-form" class="form-grid">
 <label>Email<input id="account-email" name="email" type="email" autocomplete="username" maxlength="254" required></label>
-<label>Password<input id="account-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required aria-describedby="account-password-help"><small id="account-password-help">6–128 characters. Spaces are kept exactly as entered.</small></label>
-<label id="account-transfer-label" class="account-transfer full" hidden><input id="account-transfer" type="checkbox">Move this guest’s saved dining work into my NEW account. Unchecked starts an empty account.</label>
+<div class="account-password-group"><label for="account-password">Password</label><div class="account-password-field"><input id="account-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required aria-describedby="account-password-help"><button id="account-password-toggle" class="text-button" type="button" aria-label="Show password" aria-controls="account-password" aria-pressed="false">Show</button></div><small id="account-password-help">Enter your account password.</small></div>
+<label id="account-transfer-label" class="account-transfer full" hidden><input id="account-transfer" type="checkbox"><span><strong>Bring my guest data</strong><small>Keep my saved preferences, menu and meal history. Leave unchecked to start fresh.</small></span></label>
 <div class="empty-actions full"><button id="account-submit" class="primary" type="submit">Sign in</button></div>
 </form>
 <button id="account-logout" class="secondary" type="button" hidden>Sign out</button>
+<button id="account-guest" class="text-button" type="button">Continue as guest</button>
+<details id="account-info" class="account-info"><summary>About accounts</summary><p>Accounts are optional. Email verification and password recovery aren’t available. For this demo, use a password you don’t use elsewhere.</p></details>
 <p id="account-message" role="status" aria-live="polite"></p>
 </aside>
 <aside id="storage-banner" class="notice migration-notice" role="status" hidden><strong>A browser-only draft is available.</strong><p>It has not been sent to the server. Importing it will replace the saved data for this guest browser.</p><div class="empty-actions"><button class="secondary" id="import-local" type="button">Import browser-only draft</button><button class="text-button" id="dismiss-import" type="button">Not now</button></div></aside>
@@ -213,7 +215,6 @@
 <p id="workflow-message" role="status" aria-live="polite"></p><button id="retry-menu" class="secondary" type="button" hidden>Retry loading menu</button>
 <div id="menu-job-details"></div>
 </div>
-<p class="menu-privacy muted">Use sample menus and preferences only. AI services use unencrypted HTTP.</p>
 </section>
 <form id="menu-editor" class="panel menu-review-panel" hidden>
 <div class="review-save-bar" aria-label="Menu review actions">

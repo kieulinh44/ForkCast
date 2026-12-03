@@ -34,6 +34,8 @@ The existing class **DeepSeek text** and **Qwen vision** services are configured
 
 **New in step 5:** optional email/password registration, sign-in/out and seven-day server-side sessions. Guest mode stays available. Only an explicitly checked transfer during NEW account creation moves the current saved guest workspace; sign-in never merges into an existing account. Passwords use Argon2id, session tokens are hashed server-side, and authenticated data requests carry an identity fingerprint so stale tabs cannot publish into a different account. Authentication/bootstrap never calls AI. Emails are unverified identifiers; verification emails, password recovery, social login, account administration and public deployment are not included. Use sample passphrases, not real credentials, during local testing.
 
+The Account panel provides Sign in/Create account options, Show/Hide password and Continue as guest. During registration, **Bring my guest data** is optional and unchecked by default; signing in never merges guest data. **About accounts** contains verification/recovery limitations and demo-password guidance. Password acceptance remains 6–128 characters; the upper limit is not a required length. This layout does not change account/session storage or authentication rules.
+
 ## Run the actual app locally
 
 Use Python 3.11+ (verified with 3.12) and `uv`, from the repository root:

@@ -70,3 +70,10 @@ test('upload controls have one primary action and the progress area is beside it
  await expect(page.locator('#view-menu')).not.toContainText('Next: check your menu');
  await expect(page.locator('#view-menu')).not.toContainText('Save your menu to continue. Choose your recommendations');
 });
+
+test('menu input ends cleanly without the removed sample-menu notice',async({page})=>{
+ await setup(page);
+ await expect(page.locator('#view-menu')).not.toContainText('Use sample menus and preferences only. AI services use unencrypted HTTP.');
+ await expect(page.locator('#view-menu .menu-privacy')).toHaveCount(0);
+ expect(await page.locator('.menu-input-panel').evaluate(panel=>panel.lastElementChild.tagName)).toBe('DIV');
+});
