@@ -327,9 +327,58 @@
       return dish && x.name === dish.name && x.description === dish.description && x.price === dish.price && x.currency === menu.currency && string(x.reason) && string(x.evidence) && x.evidence.length > 0 && (dish.name.includes(x.evidence) || dish.description.includes(x.evidence)) && ['within_budget','unknown','not_set'].includes(x.budget_status) && strings(x.cautions);
     });
   }
+  const savedReviewedKey = 'forkcast.savedReviewedMenus.v1';
+  function savedReviewedMenus() {
+    try {
+      const value = JSON.parse(localStorage.getItem(savedReviewedKey) || '[]');
+      return Array.isArray(value) ? value.filter(item => item && item.id && item.menu?.reviewed && Array.isArray(item.menu.items)) : [];
+    } catch { return []; }
+  }
+  function renderSavedReviewedMenus() {
+    const details = $('saved-reviewed-details');
+    const list = $('saved-reviewed-list');
+    if (!details || !list) return;
+    const menus = savedReviewedMenus();
+    window.savedReviewedMenuCount = menus.length;
+    details.hidden = !menus.length;
+    list.replaceChildren();
+    menus.forEach(snapshot => {
+      const item = document.createElement('li');
+      item.className = 'saved-reviewed-entry';
+      const label = text('strong', `${snapshot.menu.restaurant_name || 'Reviewed menu'} · ${snapshot.menu.items.length} dishes · ${snapshot.menu.source}`);
+      const open = text('button', 'Open full menu', 'text-button');
+      open.type = 'button';
+      open.dataset.openSavedMenu = snapshot.id;
+      item.append(label, open);
+      list.append(item);
+    });
+    window.renderMenuLink?.({restoreInput:false});
+  }
+  function saveReviewedMenuSnapshot(menu) {
+    if (!menu?.reviewed) return;
+    const snapshot = {id: `${Date.now()}-${Math.random().toString(36).slice(2,8)}`, menu: JSON.parse(JSON.stringify(menu))};
+    const menus = [snapshot, ...savedReviewedMenus()].slice(0, 20);
+    try { localStorage.setItem(savedReviewedKey, JSON.stringify(menus)); } catch { return; }
+    renderSavedReviewedMenus();
+  }
+  function restoreSavedMenu(id) {
+    const snapshot = savedReviewedMenus().find(item => item.id === id);
+    if (!snapshot) return;
+    envelope = {...envelope, menu: snapshot.menu, recommendations:null, context_changed:false};
+    dirty = true;
+    manualReplacement = false;
+    editor(snapshot.menu);
+    changed();
+    $('menu-editor').hidden = false;
+    $('menu-editor').scrollIntoView({block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  }
+  function updateSavedReviewedMenu(menu) {
+    renderSavedReviewedMenus();
+  }
   function accept(value, replaceEditor = true) {
     if (!validateEnvelope(value)) throw new Error('The server returned an invalid menu response. Your previous work is still here; retry.');
     envelope = value;
+    updateSavedReviewedMenu(value.menu);
     if (replaceEditor) { dirty = false; manualReplacement = false; editor(value.menu); }
     renderResults();
     if (value.context_changed) $('recommendation-status').textContent = 'Saved preferences or craving changed. Regenerate recommendations.';
@@ -441,6 +490,7 @@
         if (version !== epoch) return;
         if (ranking) paintProgress('recommendation', 2, 3, 'Generating recommendations', 'Preparing your results.');
         accept(result);
+        if (reviewing) saveReviewedMenuSnapshot(result.menu);
         completed = true;
         message('Menu workspace saved.');
         if (reviewing) menuActionStatus('Reviewed menu saved.');
@@ -786,6 +836,10 @@
     }
     message(`${file.name} selected. Choose Upload menu to read it.`);
     update();
+  });
+  $('saved-reviewed-list').addEventListener('click', event => {
+    const button = event.target.closest('button[data-open-saved-menu]');
+    if (button) restoreSavedMenu(button.dataset.openSavedMenu);
   });
   $('manual-menu').addEventListener('click', () => {
     if (app.busy || !loaded) return;

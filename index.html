@@ -232,10 +232,11 @@
 <nav class="catalog-pagination" aria-label="Menu pages"><button id="catalog-prev" class="secondary" type="button">Previous</button><span id="catalog-count" role="status"></span><button id="catalog-next" class="secondary" type="button">Next</button></nav>
 <div class="menu-review-tools"><button id="add-dish" class="secondary" type="button">Add dish</button><button id="clear-menu" class="text-button" type="button">Clear menu and recommendations</button></div>
 </form>
+<p id="saved-reviewed-menu" class="saved-reviewed-menu" role="status" hidden></p>
 <details id="saved-restaurants" class="saved-menu panel menu-restaurants">
 <summary><span id="saved-menu-title">Saved restaurants</span></summary>
 <p id="saved-menu-empty" class="muted">No saved restaurants yet.</p>
-<div id="saved-menu-details" hidden><p id="saved-menu-status" class="saved-menu-status"></p><ul id="saved-menu-list" class="saved-menu-list" aria-label="Saved menus"></ul></div>
+<div id="saved-menu-details" hidden><p id="saved-menu-status" class="saved-menu-status"></p><div id="saved-reviewed-details" hidden><ul id="saved-reviewed-list" class="saved-reviewed-list" aria-label="Saved reviewed menus"></ul></div><ul id="saved-menu-list" class="saved-menu-list" aria-label="Saved menus"></ul></div>
 </details>
 <button class="text-button menu-back-link" data-view="mood">← Change your craving</button>
 </section>

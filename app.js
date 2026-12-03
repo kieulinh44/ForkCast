@@ -339,10 +339,13 @@ function renderMenuLink({ restoreInput = true } = {}) {
   const urls = storageReady ? savedMenuUrls : [];
   if (restoreInput) document.getElementById('menu-url').value = validMenuUrl(draft.menuUrl);
   document.getElementById('menu-url').removeAttribute('aria-invalid');
-  document.getElementById('saved-menu-empty').hidden = urls.length > 0;
-  document.getElementById('saved-menu-details').hidden = urls.length === 0;
-  document.getElementById('saved-menu-title').textContent = urls.length ? `Saved restaurants (${urls.length})` : 'Saved restaurants';
-  document.getElementById('saved-menu-status').textContent = urls.length ? `${urls.length} saved` : '';
+  const reviewedCount = Number(window.savedReviewedMenuCount || 0);
+  const hasReviewedMenu = reviewedCount > 0;
+  document.getElementById('saved-menu-empty').hidden = urls.length > 0 || hasReviewedMenu;
+  document.getElementById('saved-menu-details').hidden = urls.length === 0 && !hasReviewedMenu;
+  const savedCount = urls.length + reviewedCount;
+  document.getElementById('saved-menu-title').textContent = savedCount ? `Saved restaurants (${savedCount})` : 'Saved restaurants';
+  document.getElementById('saved-menu-status').textContent = savedCount ? `${savedCount} saved` : '';
   const list = document.getElementById('saved-menu-list');
   list.replaceChildren();
   urls.forEach((url, index) => {
