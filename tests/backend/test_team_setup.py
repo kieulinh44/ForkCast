@@ -51,6 +51,21 @@ def team_fixture(root):
     return values
 
 
+def test_all_vision_setup_accepts_no_unused_text_configuration(tmp_path):
+    helper = load_helper()
+    values = team_fixture(tmp_path)
+    values = {key: value for key, value in values.items() if not key.startswith('FORKCAST_TEXT_')}
+    (tmp_path / '.env').write_text('\n'.join(f'{key}={value}' for key, value in values.items()) + '\n')
+    original = (tmp_path / '.env').read_bytes()
+    report, effective = helper['validate_environment'](tmp_path, environ={})
+    assert report['ok'], report
+    assert report['services']['text'] == {'required': False, 'checked': False}
+    assert report['services']['vision']['required'] is True
+    assert report['services']['vision']['matches_team'] is True
+    assert effective['FORKCAST_MENU_TEXT_SERVICE'] == 'vision'
+    assert (tmp_path / '.env').read_bytes() == original
+
+
 def test_validation_applies_shared_roles_without_editing_private_environment(tmp_path):
     helper = load_helper()
     assert callable(helper.get('validate_environment')), 'Offline team validation is missing'
@@ -63,7 +78,7 @@ def test_validation_applies_shared_roles_without_editing_private_environment(tmp
     assert 'FORKCAST_MENU_TEXT_SERVICE' in report['overridden_settings']
     assert effective['FORKCAST_TEXT_API_KEY'] == values['FORKCAST_TEXT_API_KEY']
     assert effective['FORKCAST_RECOMMENDATION_SERVICE'] == 'vision'
-    assert report['services']['text']['matches_team']
+    assert report['services']['text'] == {'required': False, 'checked': False}
     assert (tmp_path / '.env').read_bytes() == original
     import json
     encoded = json.dumps(report)
@@ -74,19 +89,80 @@ def test_validation_applies_shared_roles_without_editing_private_environment(tmp
 import pytest
 
 
+@pytest.mark.parametrize('failure', ['different_model', 'invalid_url', 'blank_key', 'environment_conflict'])
+def test_unused_text_settings_do_not_block_all_vision_startup(tmp_path, failure):
+    import json
+    helper = load_helper()
+    values = team_fixture(tmp_path)
+    environment = {}
+    if failure == 'different_model':
+        values['FORKCAST_TEXT_MODEL'] = 'namespaced/legacy-model-alias'
+    elif failure == 'invalid_url':
+        values['FORKCAST_TEXT_BASE_URL'] = 'not a valid unused URL'
+    elif failure == 'blank_key':
+        values['FORKCAST_TEXT_API_KEY'] = ''
+    else:
+        environment['FORKCAST_TEXT_API_KEY'] = 'do-not-print-unused-override'
+    (tmp_path / '.env').write_text('\n'.join(f'{key}={value}' for key, value in values.items()) + '\n')
+    original = (tmp_path / '.env').read_bytes()
+    report, _ = helper['validate_environment'](tmp_path, environ=environment)
+    assert report['ok'], report
+    assert report['services']['text'] == {'required': False, 'checked': False}
+    assert 'namespaced/legacy' not in json.dumps(report)
+    assert 'do-not-print-unused' not in json.dumps(report)
+    assert (tmp_path / '.env').read_bytes() == original
+
+
+@pytest.mark.parametrize('selector', ['FORKCAST_MENU_TEXT_SERVICE', 'FORKCAST_RECOMMENDATION_SERVICE', 'FORKCAST_PERSONALIZATION_SERVICE'])
+def test_selecting_text_makes_its_identity_and_keys_required(tmp_path, selector):
+    import json
+    helper = load_helper()
+    values = team_fixture(tmp_path)
+    path = tmp_path / 'config/team-environment.json'
+    profile = json.loads(path.read_text())
+    profile['local_defaults'][selector] = 'text'
+    path.write_text(json.dumps(profile))
+    values['FORKCAST_TEXT_MODEL'] = 'wrong-active-model'
+    (tmp_path / '.env').write_text('\n'.join(f'{key}={value}' for key, value in values.items()) + '\n')
+    report, _ = helper['validate_environment'](tmp_path, environ={})
+    assert not report['ok']
+    assert report['services']['text']['required'] is True
+    assert report['services']['text']['matches_team'] is False
+    assert report['services']['vision']['required'] is True
+    values = {key: value for key, value in values.items() if not key.startswith('FORKCAST_TEXT_')}
+    (tmp_path / '.env').write_text('\n'.join(f'{key}={value}' for key, value in values.items()) + '\n')
+    missing, _ = helper['validate_environment'](tmp_path, environ={})
+    assert not missing['ok']
+    assert any('Missing setting: FORKCAST_TEXT_API_KEY' == error for error in missing['errors'])
+
+
+@pytest.mark.parametrize('part', ['BASE_URL', 'MODEL', 'API_KEY'])
+@pytest.mark.parametrize('mode', ['blank', 'different', 'identical'])
+def test_active_vision_overrides_stay_strict_and_identical_values_are_allowed(tmp_path, part, mode):
+    import json
+    helper = load_helper()
+    values = team_fixture(tmp_path)
+    key = 'FORKCAST_VISION_' + part
+    value = values[key] if mode == 'identical' else '' if mode == 'blank' else 'do-not-print-active-override'
+    report, _ = helper['validate_environment'](tmp_path, environ={key: value})
+    assert report['ok'] is (mode == 'identical')
+    assert report['services']['vision']['required'] is True
+    assert 'do-not-print-active' not in json.dumps(report)
+
+
 @pytest.mark.parametrize('failure', ['wrong_endpoint', 'missing_key', 'environment_override', 'invalid_url', 'missing_file'])
 def test_invalid_or_shadowed_team_configuration_fails_without_disclosing_values(tmp_path, failure):
     helper = load_helper()
     values = team_fixture(tmp_path)
     environment = {}
     if failure == 'wrong_endpoint':
-        values['FORKCAST_TEXT_BASE_URL'] = 'http://different.example.invalid/v1'
+        values['FORKCAST_VISION_BASE_URL'] = 'http://different.example.invalid/v1'
     elif failure == 'missing_key':
         values['FORKCAST_VISION_API_KEY'] = ''
     elif failure == 'environment_override':
-        environment['FORKCAST_TEXT_API_KEY'] = 'do-not-print-this-override'
+        environment['FORKCAST_VISION_API_KEY'] = 'do-not-print-this-override'
     elif failure == 'invalid_url':
-        values['FORKCAST_TEXT_BASE_URL'] = 'http://user:do-not-print-this@sample.invalid/v1'
+        values['FORKCAST_VISION_BASE_URL'] = 'http://user:do-not-print-this@sample.invalid/v1'
     (tmp_path / '.env').write_text('\n'.join(f'{k}={v}' for k, v in values.items()))
     if failure == 'missing_file':
         (tmp_path / '.env').unlink()

@@ -61,7 +61,12 @@ def validate_environment(root=ROOT, environ=None):
     report = {'ok': True, 'profile': profile['profile'], 'python': '.'.join(map(str, sys.version_info[:2])), 'services': {}, 'roles': {'menu_text_service': defaults['FORKCAST_MENU_TEXT_SERVICE'], 'recommendation_service': defaults['FORKCAST_RECOMMENDATION_SERVICE'], 'personalization_service': defaults['FORKCAST_PERSONALIZATION_SERVICE']}, 'overridden_settings': sorted(k for k, v in defaults.items() if values.get(k, v) != v or environment.get(k, v) != v), 'errors': [], 'network_checked': False}
     if not (root / '.env').is_file():
         report['errors'].append('Missing .env. Run the init command and fill your assigned API keys privately.')
+    # Photos always require vision; the three text-only operations select roles.
+    required_services = {'vision'} | {defaults[key] for key in ('FORKCAST_MENU_TEXT_SERVICE', 'FORKCAST_RECOMMENDATION_SERVICE', 'FORKCAST_PERSONALIZATION_SERVICE')}
     for role in ('text', 'vision'):
+        if role not in required_services:
+            report['services'][role] = {'required': False, 'checked': False}
+            continue
         prefix = f'FORKCAST_{role.upper()}_'
         for part in ('BASE_URL', 'MODEL', 'API_KEY'):
             key = prefix + part
@@ -74,7 +79,7 @@ def validate_environment(root=ROOT, environ=None):
                 report['errors'].append('Conflicting process environment override: ' + key + ' (values hidden).')
         base, model = effective.get(prefix + 'BASE_URL', ''), effective.get(prefix + 'MODEL', '')
         matches = endpoint_identity(base, model) == profile['services'][role]['identity_sha256']
-        report['services'][role] = {'configured': bool(base and model and effective.get(prefix + 'API_KEY')), 'matches_team': matches}
+        report['services'][role] = {'required': True, 'checked': True, 'configured': bool(base and model and effective.get(prefix + 'API_KEY')), 'matches_team': matches}
         if not matches:
             report['errors'].append(role.title() + ' endpoint/model differs from the team profile. Use the private team template.')
         try:

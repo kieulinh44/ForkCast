@@ -32,7 +32,7 @@ For a new installation:
 .venv/bin/python scripts/team_setup.py init
 ```
 
-On Windows use `.venv\Scripts\python.exe` instead. `init` uses the private template when present, otherwise the blank public template, and creates `.env` only if it does not already exist. Fill the assigned TEXT and VISION API keys in `.env` privately. Different assigned accounts may use different keys; keys are not hashed into the shared profile or published.
+On Windows use `.venv\Scripts\python.exe` instead. `init` uses the private template when present, otherwise the blank public template, and creates `.env` only if it does not already exist. Fill the required VISION settings and assigned key in `.env` privately. The current all-vision profile does not require TEXT settings; keep any existing unused values rather than rewriting them. Different assigned accounts may use different keys; keys are not hashed into the shared profile or published.
 
 **Existing installation? Keep your existing `.env`.** Running `init` will not overwrite it. If the checker flags an endpoint/model mismatch, manually correct only those URLs/models against the private template; fill any missing assigned keys privately. Do not replace the whole file or discard local data/settings. The helper never rewrites existing `.env` bytes.
 
@@ -46,9 +46,11 @@ The check verifies:
 
 - Actual Python major/minor is 3.12.
 - Installed production dependencies match `requirements.txt` pins.
-- Six private settings are present: `FORKCAST_TEXT_BASE_URL`, `FORKCAST_TEXT_MODEL`, `FORKCAST_TEXT_API_KEY`, `FORKCAST_VISION_BASE_URL`, `FORKCAST_VISION_MODEL`, and `FORKCAST_VISION_API_KEY`.
-- Each service's URL/model identity matches the credential-free hash in `config/team-environment.json`. The hash covers endpoint and model identity, **not the API key**.
-- None of those six settings has a conflicting process-environment override, including an explicitly blank override. Identical overrides are not a conflict. Remove stale shell/IDE overrides from the launching environment instead of sending anyone the values.
+- The VISION triplet is present: `FORKCAST_VISION_BASE_URL`, `FORKCAST_VISION_MODEL`, and `FORKCAST_VISION_API_KEY`. Photos always require VISION. TEXT's corresponding triplet is required only when a shared menu-text, recommendation or personalization operation explicitly selects text.
+- Each required service's URL/model identity matches the credential-free hash in `config/team-environment.json`. The hash covers endpoint and model identity, **not the API key**.
+- No required service setting has a conflicting process-environment override, including an explicitly blank override. Identical overrides are not a conflict. Remove stale shell/IDE overrides from the launching environment instead of sending anyone the values.
+
+Unused TEXT settings—including missing values, differing model aliases, invalid old URLs or stale process overrides—do not block an all-vision launch. Their report is `required: false, checked: false`; this is not a claim that the unused endpoint is valid. If any shared operation selects text, its triplet and conflicts are strictly checked again. Do not disable the active VISION checks to bypass an error.
 
 Reports name offending variables without exposing their values. Shared local defaults take effect in the launch environment; the report lists names of overridden defaults, not their former values.
 
@@ -96,7 +98,7 @@ If activation is restricted by local shell policy, use the explicit interpreter 
 
 These defaults override old selector/default settings for this launch without modifying `.env`; overridden names are reported. They are intentional independent role selections, **not automatic fallback**. `FORKCAST_MENU_TEXT_SERVICE=vision` selects the existing VISION service for text-only website/PDF extraction; changing ranking/learning alone does not change menu extraction. The sanitized check report and health expose `menu_text_service`, `recommendation_service` and `personalization_service` as role names only. No automatic retries, weaker source verification or provider repair are introduced.
 
-Only readable public documents are supported. Selecting VISION cannot make a blocked site such as IHOP return an accessible menu, execute JavaScript, bypass CAPTCHA/sign-in, or read a scanned PDF. Use an accessible direct menu document, photo or manual entry instead. Both TEXT and VISION URL/model/key triplets remain required and identity-checked for team consistency even when current roles all use VISION; private values are never published.
+Only readable public documents are supported. Selecting VISION cannot make a blocked site such as IHOP return an accessible menu, execute JavaScript, bypass CAPTCHA/sign-in, or read a scanned PDF. Use an accessible direct menu document, photo or manual entry instead. Only required services are identity-checked; with the current roles this means VISION, not unused TEXT. The supplied course guide reserves port 9000 for Hermes agentic use; ForkCast's basic text/vision processing belongs on the approved port-9001 application service. Do not change a valid Qwen configuration just to match an unused DeepSeek model alias. Private values are never published.
 
 Storage, migrations, guest isolation, optional account behavior and privacy limits are unchanged. Keep the same database and browser/hostname to retain guest work across restarts. Account restoration requires the same backend/database, not another teammate's installation. Existing class model HTTP transport remains unencrypted: use sample menus, notes and photos, never sensitive dietary/health details.
 
