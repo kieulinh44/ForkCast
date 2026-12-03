@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_public_template_uses_the_shared_team_roles_without_credentials():
     values = dotenv_values(ROOT / '.env.example')
+    assert values['FORKCAST_MENU_TEXT_SERVICE'] == 'vision'
     assert values['FORKCAST_RECOMMENDATION_SERVICE'] == 'vision'
     assert values['FORKCAST_PERSONALIZATION_SERVICE'] == 'vision'
     for role in ('TEXT', 'VISION'):
@@ -35,7 +36,7 @@ def team_fixture(root):
     import hashlib
     import json
     from importlib.metadata import version
-    values = {'FORKCAST_DB_PATH': 'data/fixture.sqlite3', 'FORKCAST_RECOMMENDATION_SERVICE': 'text', 'FORKCAST_PERSONALIZATION_SERVICE': 'text'}
+    values = {'FORKCAST_DB_PATH': 'data/fixture.sqlite3', 'FORKCAST_MENU_TEXT_SERVICE': 'text', 'FORKCAST_RECOMMENDATION_SERVICE': 'text', 'FORKCAST_PERSONALIZATION_SERVICE': 'text'}
     services = {}
     for role in ('text', 'vision'):
         base, model = f'http://{role}.example.invalid/v1', f'sample-{role}'
@@ -43,7 +44,7 @@ def team_fixture(root):
             values[f'FORKCAST_{role.upper()}_{part}'] = value
         services[role] = {'identity_sha256': hashlib.sha256(json.dumps([base, model], separators=(',', ':')).encode()).hexdigest()}
     (root / 'config').mkdir()
-    profile = {'schema_version': 1, 'profile': 'team-local-v1', 'python': '3.12', 'services': services, 'local_defaults': {'FORKCAST_RECOMMENDATION_SERVICE': 'vision', 'FORKCAST_PERSONALIZATION_SERVICE': 'vision', 'FORKCAST_SECURE_COOKIE': 'false', 'FORKCAST_ALLOW_INSECURE_LAN': 'false', 'FORKCAST_ALLOWED_HOSTS': 'localhost,127.0.0.1,testserver'}}
+    profile = {'schema_version': 1, 'profile': 'team-local-v1', 'python': '3.12', 'services': services, 'local_defaults': {'FORKCAST_MENU_TEXT_SERVICE': 'vision', 'FORKCAST_RECOMMENDATION_SERVICE': 'vision', 'FORKCAST_PERSONALIZATION_SERVICE': 'vision', 'FORKCAST_SECURE_COOKIE': 'false', 'FORKCAST_ALLOW_INSECURE_LAN': 'false', 'FORKCAST_ALLOWED_HOSTS': 'localhost,127.0.0.1,testserver'}}
     (root / 'config/team-environment.json').write_text(json.dumps(profile))
     (root / 'requirements.txt').write_text('python-dotenv==' + version('python-dotenv') + '\n')
     (root / '.env').write_text('\n'.join(f'{k}={v}' for k, v in values.items()) + '\n')
@@ -57,7 +58,9 @@ def test_validation_applies_shared_roles_without_editing_private_environment(tmp
     original = (tmp_path / '.env').read_bytes()
     report, effective = helper['validate_environment'](tmp_path, environ={})
     assert report['ok'], report
-    assert report['roles'] == {'recommendation_service': 'vision', 'personalization_service': 'vision'}
+    assert report['roles'] == {'menu_text_service': 'vision', 'recommendation_service': 'vision', 'personalization_service': 'vision'}
+    assert effective['FORKCAST_MENU_TEXT_SERVICE'] == 'vision'
+    assert 'FORKCAST_MENU_TEXT_SERVICE' in report['overridden_settings']
     assert effective['FORKCAST_TEXT_API_KEY'] == values['FORKCAST_TEXT_API_KEY']
     assert effective['FORKCAST_RECOMMENDATION_SERVICE'] == 'vision'
     assert report['services']['text']['matches_team']
@@ -119,6 +122,7 @@ def test_shared_profile_and_start_command_are_checked_in_without_private_address
     assert profile['schema_version'] == 1
     assert profile['python'] == (ROOT / '.python-version').read_text().strip() == '3.12'
     assert profile['local_defaults']['FORKCAST_RECOMMENDATION_SERVICE'] == 'vision'
+    assert profile['local_defaults']['FORKCAST_MENU_TEXT_SERVICE'] == 'vision'
     for service in profile['services'].values():
         assert set(service) == {'identity_sha256'}
         assert re.fullmatch('[0-9a-f]{64}', service['identity_sha256'])
@@ -158,11 +162,12 @@ def test_start_command_passes_validated_environment_to_one_loopback_worker(tmp_p
     assert argv[argv.index('--port') + 1] == '18047'
     assert argv[argv.index('--workers') + 1] == '1'
     assert env['FORKCAST_RECOMMENDATION_SERVICE'] == 'vision'
+    assert env['FORKCAST_MENU_TEXT_SERVICE'] == 'vision'
     assert env['FORKCAST_TEXT_API_KEY'] == values['FORKCAST_TEXT_API_KEY']
     assert values['FORKCAST_TEXT_API_KEY'] not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize('failure', ['schema', 'unknown_default', 'invalid_role'])
+@pytest.mark.parametrize('failure', ['schema', 'unknown_default', 'invalid_role', 'invalid_menu_role'])
 def test_malformed_profile_fails_closed_before_start(tmp_path, monkeypatch, capsys, failure):
     import json
     helper = load_helper()
@@ -173,6 +178,8 @@ def test_malformed_profile_fails_closed_before_start(tmp_path, monkeypatch, caps
         profile['schema_version'] = 99
     elif failure == 'unknown_default':
         profile['local_defaults']['FORKCAST_TEXT_API_KEY'] = 'do-not-print-profile-key'
+    elif failure == 'invalid_menu_role':
+        profile['local_defaults']['FORKCAST_MENU_TEXT_SERVICE'] = 'invalid-role'
     else:
         profile['local_defaults']['FORKCAST_RECOMMENDATION_SERVICE'] = 'invalid-role'
     path.write_text(json.dumps(profile))

@@ -23,6 +23,17 @@ _run_deadline = ContextVar('import_job_deadline',default=float('inf'))
 _registry = set()
 _registry_lock = threading.Lock()
 
+# Stable public categories, never provider bodies or arbitrary exception text.
+FAILURE_MESSAGES = {
+    'source_unreadable': 'No readable dishes were found at this link. The menu may be shown as images or require JavaScript. Try a direct menu document or photo; your saved menu is unchanged.',
+    'website_unavailable': 'The restaurant website could not be accessed. Try a direct public menu link or upload a menu photo.',
+    'menu_service_busy': 'The menu-reading AI service is busy. Try again later; your saved menu is unchanged.',
+    'menu_service_unavailable': 'The menu-reading AI service is unavailable or not configured. Check the server settings; your saved menu is unchanged.',
+    'menu_service_timeout': 'The menu-reading AI service took too long to respond. Try again later; your saved menu is unchanged.',
+    'menu_service_rejected': 'The menu-reading AI service rejected the request. Check server access or try again later; your saved menu is unchanged.',
+    'menu_service_invalid': 'The menu-reading AI service could not return a usable menu. Your saved menu is unchanged.',
+}
+
 class JobAction(StrictModel):
     pass
 
@@ -35,7 +46,8 @@ def summary(job):
             'total_batches':len(batches), 'completed_batches':len(done), 'failed_batches':len(failed),
             'total_pages':job.get('total_pages', 0), 'processed_pages':sum(all(b.get('result') or b.get('error') for b in batches if b.get('page')==page) for page in {b['page'] for b in batches if b.get('page')}),
             'item_count':len(collect_items(job)), 'errors':[{'batch_id':b['id'], **({'page':b['page']} if b.get('page') else {}), 'detail':b['error']} for b in failed] + job.get('errors', []),
-            **({'menu_revision':job['published_revision']} if job.get('published_revision') is not None else {})}
+            **({'menu_revision':job['published_revision']} if job.get('published_revision') is not None else {}),
+            **({'failure_code':job['failure_code']} if job.get('status') == 'failed' and job.get('failure_code') in FAILURE_MESSAGES else {})}
 
 
 def collect_items(job, limit: int | None=500):
@@ -121,7 +133,7 @@ def start_job(settings, cookie, body, transport=None, fetcher=None, retry_id=Non
             db.execute('BEGIN IMMEDIATE')
             snapshot(db,ident,body)
             previous = _read(db,ident,retry_id) if retry_id else None
-            if not settings.text.configured and not settings.vision.configured:
+            if not settings.menu_text.configured and not settings.vision.configured:
                 raise HTTPException(503, 'Menu-reading AI service is not configured')
             if previous and previous['status'] in ACTIVE:
                 raise HTTPException(409,'Import is still running')
@@ -387,31 +399,24 @@ def _extract_batches(settings,cookie,jid,transport,document=None):
                     if not result:
                         raise SourceError('Din Tai Fung menu cards could not be verified from the source.')
                 else:
-                    data = complete_json(settings.text,[{'role':'system','content':system},{'role':'user','content':batch['text']}],extraction=True,transport=transport)
+                    data = complete_json(settings.menu_text,[{'role':'system','content':system},{'role':'user','content':batch['text']}],extraction=True,transport=transport)
                     result = grounded_text_menu(data,job['source_text'],item_limit=200)
                     grounded_text_menu({**data,'restaurant_name':'','currency':None},batch['text'],item_limit=200)
             for item in result['items']:
                 item['source_url']=batch['source_url']
                 if batch.get('page'):
                     item['source_page']=batch['page']
-            _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(result=result,postprocess_pending=len(result['items'])>=40))
+            _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(result=result,failure_code=None,postprocess_pending=len(result['items'])>=40))
             pending.extend(_postprocess_batch(settings,cookie,jid,index))
         except HTTPException as exc:
-            service = settings.vision if batch.get('image') else settings.text
-            label = 'Image' if batch.get('image') else 'Text'
-            if exc.status_code == 503:
-                reason = (f'{label} menu-reading service is not configured. Configure it on the server, restart ForkCast, and try again.'
-                          if not service.configured else
-                          f'{label} menu-reading service is unavailable. Check System status and the server connection, then retry.')
-                raise SourceError(reason) from None
-            if exc.status_code == 504:
-                detail = f'{label} menu-reading service timed out while extracting this link. Restart or check the text service, then retry.'
-            elif exc.status_code == 502:
-                detail = f'{label} menu-reading service returned an invalid extraction. Check the text service and retry.'
-            else:
-                detail = 'This source batch could not be verified. Retry explicitly.'
-            _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(error=detail))
-            if exc.status_code in (401,403,409,429):
+            service = settings.vision if batch.get('image') else settings.menu_text
+            if exc.status_code == 503 and not service.configured:
+                _checkpoint(settings,cookie,jid,mutate=lambda j:j.update(failure_code='menu_service_unavailable'))
+                label = 'Image' if batch.get('image') else settings.menu_text_service.title()
+                raise SourceError(f'{label} menu-reading service is not configured. Configure it on the server, restart ForkCast, and try again.') from None
+            code = {422:'source_unreadable',429:'menu_service_busy',503:'menu_service_unavailable',504:'menu_service_timeout',401:'menu_service_rejected',403:'menu_service_rejected',409:'menu_service_rejected'}.get(exc.status_code,'menu_service_invalid')
+            _checkpoint(settings,cookie,jid,mutate=lambda j:j['batches'][index].update(error=FAILURE_MESSAGES[code],failure_code=code))
+            if exc.status_code in (401,403,409,429,503):
                 raise
     return _checkpoint(settings,cookie,jid)
 
@@ -569,8 +574,15 @@ def _run(settings,cookie,jid,transport,fetcher,resources,key):
                 row = db.execute('SELECT data FROM import_jobs WHERE id=? AND guest_id=?',(jid,guest_id(cookie))).fetchone()
                 if row:
                     job = json.loads(row[0])
+                    failure_code = next((b.get('failure_code') for b in job.get('batches',[]) if b.get('failure_code') in FAILURE_MESSAGES), job.get('failure_code'))
+                    if isinstance(exc, HTTPException) and job.get('phase') == 'fetching':
+                        failure_code = 'website_unavailable'
+                    elif isinstance(exc, HTTPException) and job.get('phase') == 'extracting' and exc.status_code in (401,403,409,429,503):
+                        failure_code = {401:'menu_service_rejected',403:'menu_service_rejected',409:'menu_service_rejected',429:'menu_service_busy',503:'menu_service_unavailable'}[exc.status_code]
                     job.update(status='cancelled' if job['cancel_requested'] else 'failed',phase='cancelled' if job['cancel_requested'] else 'failed',committed=False)
-                    detail=str(exc) if isinstance(exc,SourceError) else 'Import could not finish. Retry or use another source.'
+                    if failure_code:
+                        job['failure_code'] = failure_code
+                    detail = str(exc) if isinstance(exc,SourceError) else FAILURE_MESSAGES[failure_code] if failure_code else 'Import could not finish. Retry or use another source.'
                     job['errors'] = [{'batch_id':'planning','detail':detail}]
                     _save(db,job)
         except HTTPException as finalization_error:

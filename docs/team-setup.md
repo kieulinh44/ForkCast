@@ -84,21 +84,25 @@ npm start
 
 If activation is restricted by local shell policy, use the explicit interpreter commands above instead of changing security policy just for this alias.
 
-### Shared defaults and unchanged routing
+### Explicit shared service roles
 
 `config/team-environment.json` supplies explicit `local_defaults` to the child process:
 
+- Menu-text selector: `vision`, receiving extracted HTML/plain text and readable PDF text, including durable jobs and legacy compatibility paths.
+- Actual menu photos and direct image links: always VISION, independently of the menu-text selector.
 - Recommendation selector: `vision`, with text-only saved reviewed-menu/context messages for every menu source.
 - Personalization selector: `vision`, with text-only eligible review notes after an explicit new/edit review save.
 - Secure cookies: false for local HTTP; insecure LAN access: false; allowed hosts: the local/test allowlist `localhost,127.0.0.1,testserver`.
 
-These defaults override old selector/default settings for this launch without modifying `.env`; overridden names are reported. They are intentional explicit role selections, **not automatic fallback**. Website/PDF text extraction still uses TEXT; photo/direct-image extraction still uses VISION. Changing the ranking/learning roles does not repair ordinary website-text extraction or switch it to another provider.
+These defaults override old selector/default settings for this launch without modifying `.env`; overridden names are reported. They are intentional independent role selections, **not automatic fallback**. `FORKCAST_MENU_TEXT_SERVICE=vision` selects the existing VISION service for text-only website/PDF extraction; changing ranking/learning alone does not change menu extraction. The sanitized check report and health expose `menu_text_service`, `recommendation_service` and `personalization_service` as role names only. No automatic retries, weaker source verification or provider repair are introduced.
+
+Only readable public documents are supported. Selecting VISION cannot make a blocked site such as IHOP return an accessible menu, execute JavaScript, bypass CAPTCHA/sign-in, or read a scanned PDF. Use an accessible direct menu document, photo or manual entry instead. Both TEXT and VISION URL/model/key triplets remain required and identity-checked for team consistency even when current roles all use VISION; private values are never published.
 
 Storage, migrations, guest isolation, optional account behavior and privacy limits are unchanged. Keep the same database and browser/hostname to retain guest work across restarts. Account restoration requires the same backend/database, not another teammate's installation. Existing class model HTTP transport remains unencrypted: use sample menus, notes and photos, never sensitive dietary/health details.
 
 ### Advanced manual mode is different
 
-Direct `python -m uvicorn backend.main:app ...`, Docker and low-level `Settings.from_env` retain their original precedence: process environment overrides `.env`, and absent recommendation/personalization selectors default to `text`. They do not automatically apply the canonical team profile/checker. The README retains explicit manual `text`/`vision` selector instructions for intentional advanced use; they are not equivalent to `team_setup.py start`. The separate HTTPS classroom-demo launcher has its own security and data boundary; do not restart it or change its defaults silently.
+Direct `python -m uvicorn backend.main:app ...`, Docker and low-level `Settings.from_env` retain their original precedence: process environment overrides `.env`, and absent menu-text/recommendation/personalization selectors default to `text`. The public `.env.example` explicitly selects `vision` for all three, but an older existing `.env` is never rewritten. Each selector strictly accepts only `text` or `vision`; a missing/unavailable selected service fails rather than contacting the other. Manual mode does not automatically apply the canonical team profile/checker. The README retains explicit manual selector instructions; they are not equivalent to `team_setup.py start`. The separate HTTPS classroom-demo launcher has its own security and data boundary; do not restart it or change its defaults silently.
 
 ## Comparing teammates and reporting failures
 

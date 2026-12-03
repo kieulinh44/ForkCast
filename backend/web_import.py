@@ -136,7 +136,7 @@ def import_menu_url(settings, cookie, body, transport=None):
                     raise HTTPException(422, 'No readable menu text found. This site may require JavaScript or sign-in. Try a direct menu link, photo, or manual entry.')
                 if len(text) > 60000:
                     raise HTTPException(413, 'Menu text is too long. Paste a smaller direct menu link or use a photo.')
-                data = complete_json(settings.text, [{'role':'system','content':TEXT_SYSTEM}, {'role':'user','content':text}], extraction=True, transport=transport)
+                data = complete_json(settings.menu_text, [{'role':'system','content':TEXT_SYSTEM}, {'role':'user','content':text}], extraction=True, transport=transport)
                 return grounded_text_menu(data, text)
 
             # One level of real, same-origin menu anchors, never guessed URLs or a web crawl.
@@ -201,7 +201,7 @@ def import_pdf_upload(settings, cookie, body, transport=None):
         text = normalized('\n'.join(pages))
         if not text:
             raise HTTPException(422, 'No readable PDF menu text found; try a photo or manual entry')
-        data = complete_json(settings.text, [
+        data = complete_json(settings.menu_text, [
             {'role': 'system', 'content': TEXT_SYSTEM},
             {'role': 'user', 'content': text},
         ], extraction=True, transport=transport)

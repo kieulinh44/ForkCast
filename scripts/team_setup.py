@@ -39,13 +39,13 @@ def validate_environment(root=ROOT, environ=None):
     from dotenv import dotenv_values
     environment = dict(os.environ if environ is None else environ)
     profile = json.loads((root / 'config/team-environment.json').read_text())
-    allowed_defaults = {'FORKCAST_RECOMMENDATION_SERVICE', 'FORKCAST_PERSONALIZATION_SERVICE', 'FORKCAST_SECURE_COOKIE', 'FORKCAST_ALLOW_INSECURE_LAN', 'FORKCAST_ALLOWED_HOSTS'}
+    allowed_defaults = {'FORKCAST_MENU_TEXT_SERVICE', 'FORKCAST_RECOMMENDATION_SERVICE', 'FORKCAST_PERSONALIZATION_SERVICE', 'FORKCAST_SECURE_COOKIE', 'FORKCAST_ALLOW_INSECURE_LAN', 'FORKCAST_ALLOWED_HOSTS'}
     if (not isinstance(profile, dict) or type(profile.get('schema_version')) is not int or profile['schema_version'] != 1 or profile.get('python') != '3.12'
             or not isinstance(profile.get('profile'), str) or not re.fullmatch('[a-z0-9-]{1,64}', profile['profile'])
             or not isinstance(profile.get('local_defaults'), dict) or set(profile['local_defaults']) != allowed_defaults):
         raise ValueError('Invalid team profile')
     defaults = profile['local_defaults']
-    if (any(defaults[k] not in ('text', 'vision') for k in ('FORKCAST_RECOMMENDATION_SERVICE', 'FORKCAST_PERSONALIZATION_SERVICE'))
+    if (any(defaults[k] not in ('text', 'vision') for k in ('FORKCAST_MENU_TEXT_SERVICE', 'FORKCAST_RECOMMENDATION_SERVICE', 'FORKCAST_PERSONALIZATION_SERVICE'))
             or defaults['FORKCAST_SECURE_COOKIE'] != 'false' or defaults['FORKCAST_ALLOW_INSECURE_LAN'] != 'false'
             or defaults['FORKCAST_ALLOWED_HOSTS'] != 'localhost,127.0.0.1,testserver'):
         raise ValueError('Invalid team-local defaults')
@@ -58,7 +58,7 @@ def validate_environment(root=ROOT, environ=None):
     values = dotenv_values(root / '.env') if (root / '.env').is_file() else {}
     defaults = profile['local_defaults']
     effective = {**environment, **{k: v for k, v in values.items() if k.startswith('FORKCAST_') and v is not None}, **defaults}
-    report = {'ok': True, 'profile': profile['profile'], 'python': '.'.join(map(str, sys.version_info[:2])), 'services': {}, 'roles': {'recommendation_service': defaults['FORKCAST_RECOMMENDATION_SERVICE'], 'personalization_service': defaults['FORKCAST_PERSONALIZATION_SERVICE']}, 'overridden_settings': sorted(k for k, v in defaults.items() if values.get(k, v) != v or environment.get(k, v) != v), 'errors': [], 'network_checked': False}
+    report = {'ok': True, 'profile': profile['profile'], 'python': '.'.join(map(str, sys.version_info[:2])), 'services': {}, 'roles': {'menu_text_service': defaults['FORKCAST_MENU_TEXT_SERVICE'], 'recommendation_service': defaults['FORKCAST_RECOMMENDATION_SERVICE'], 'personalization_service': defaults['FORKCAST_PERSONALIZATION_SERVICE']}, 'overridden_settings': sorted(k for k, v in defaults.items() if values.get(k, v) != v or environment.get(k, v) != v), 'errors': [], 'network_checked': False}
     if not (root / '.env').is_file():
         report['errors'].append('Missing .env. Run the init command and fill your assigned API keys privately.')
     for role in ('text', 'vision'):

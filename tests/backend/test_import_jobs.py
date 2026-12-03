@@ -44,6 +44,67 @@ def start(api, **extra):
     assert response.status_code == 202, response.text
     return response.json()['job']['id']
 
+def test_failed_fetch_reports_a_safe_website_failure_without_calling_ai(api):
+    from fastapi import HTTPException
+    def inaccessible(*args, **kwargs):
+        raise HTTPException(502, 'upstream-private-provider-detail-must-not-be-shown')
+    api.app.state.import_fetcher = inaccessible
+    api.app.state.model_transport = httpx.MockTransport(lambda request: pytest.fail('Fetching failed; no model may be called'))
+    before = api.get('/api/menu').json()
+    job = wait_job(api, start(api))
+    assert job is not None
+    assert job['status'] == 'failed' and not job['committed']
+    assert job.get('failure_code') == 'website_unavailable'
+    assert 'website' in job['errors'][0]['detail'].lower()
+    assert 'upstream-private' not in json.dumps(job)
+    assert api.get('/api/menu').json() == before
+
+
+@pytest.mark.parametrize(('status', 'code'), [(429, 'menu_service_busy'), (503, 'menu_service_unavailable'), (504, 'menu_service_timeout'), (401, 'menu_service_rejected'), (403, 'menu_service_rejected'), (502, 'menu_service_invalid')])
+def test_service_failures_are_distinct_from_website_failures_and_never_leak_provider_data(api, status, code):
+    api.app.state.model_transport = httpx.MockTransport(lambda request: httpx.Response(status, json={'detail': 'private-upstream-body-and-key-must-not-appear'}))
+    before = api.get('/api/menu').json()
+    job = wait_job(api, start(api))
+    assert job is not None
+    assert job['status'] == 'failed' and not job['committed']
+    assert job.get('failure_code') == code
+    assert 'private-upstream' not in json.dumps(job)
+    assert api.get('/api/menu').json() == before
+
+
+@pytest.mark.parametrize(('status', 'code'), [(429, 'menu_service_busy'), (503, 'menu_service_unavailable'), (401, 'menu_service_rejected'), (403, 'menu_service_rejected'), (409, 'menu_service_rejected')])
+def test_terminal_service_failure_takes_precedence_over_earlier_unreadable_batch(api, status, code):
+    source = 'Soup 12\n' + 'x'*5700 + '\nSalad 9\n' + 'y'*5700 + '\nBread 5\n' + 'z'*5700
+    api.app.state.import_fetcher = lambda url, **kw: SimpleNamespace(url=url, content_type='text/plain', content=source.encode())
+    calls = []
+    def respond(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return model_response([])
+        return httpx.Response(status, json={'detail': 'private-upstream-body-and-key-must-not-appear'})
+    api.app.state.model_transport = httpx.MockTransport(respond)
+    saved = api.put('/api/menu', headers=H, json={**V, 'menu': {'items': [{'name': 'Existing'}]}})
+    assert saved.status_code == 200, saved.text
+    before = api.get('/api/menu').json()
+    job = wait_job(api, start(api, menu_revision=1))
+    assert job is not None
+    assert job['status'] == 'failed' and not job['committed']
+    assert len(calls) == 2
+    assert job['total_batches'] >= 3 and job['failed_batches'] == 2
+    assert api.get('/api/menu').json() == before
+    assert 'private-upstream' not in json.dumps(job)
+    assert job.get('failure_code') == code
+
+
+def test_empty_grounded_extraction_reports_unreadable_source_not_service_failure(api):
+    api.app.state.model_transport = httpx.MockTransport(lambda request: model_response([]))
+    before = api.get('/api/menu').json()
+    job = wait_job(api, start(api))
+    assert job is not None and job['status'] == 'failed'
+    assert job.get('failure_code') == 'source_unreadable'
+    assert api.get('/api/menu').json() == before
+
+
 def test_job_publishes_grounded_unreviewed_menu_atomically(api):
     job = wait_job(api, start(api))
     assert job['status'] == 'complete' and job['committed'] is True

@@ -11,6 +11,7 @@
     }
   },
   "local_defaults": {
+    "FORKCAST_MENU_TEXT_SERVICE": "vision",
     "FORKCAST_RECOMMENDATION_SERVICE": "vision",
     "FORKCAST_PERSONALIZATION_SERVICE": "vision",
     "FORKCAST_SECURE_COOKIE": "false",

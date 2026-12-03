@@ -72,7 +72,7 @@ def complete_json(service, messages, *, vision=False, extraction=False, transpor
                 payload['reasoning_effort'] = 'none'
             with client.stream('POST', service.base_url.rstrip('/') + '/chat/completions', json=payload) as response:
                 check_completion_deadline()
-                if deadline is not None and response.status_code in (401, 403, 409, 429):
+                if deadline is not None and response.status_code in (401, 403, 409, 429, 503, 504):
                     raise HTTPException(response.status_code, 'AI service could not complete this import; retry explicitly')
                 if not 200 <= response.status_code < 300:
                     raise ValueError('Upstream status')

@@ -24,14 +24,21 @@ class Settings:
     allowed_hosts: tuple[str, ...] = ('localhost', '127.0.0.1', 'testserver')
     text: Service = field(default_factory=Service)
     vision: Service = field(default_factory=Service)
+    menu_text_service: str = 'text'
     recommendation_service: str = 'text'
     personalization_service: str = 'text'
 
     def __post_init__(self):
+        if self.menu_text_service not in ('text', 'vision'):
+            raise ValueError('Menu text service must be text or vision')
         if self.recommendation_service not in ('text', 'vision'):
             raise ValueError('Recommendation service must be text or vision')
         if self.personalization_service not in ('text', 'vision'):
             raise ValueError('Personalization service must be text or vision')
+
+    @property
+    def menu_text(self):
+        return getattr(self, self.menu_text_service)
 
     @property
     def personalization(self):
@@ -54,5 +61,6 @@ class Settings:
                    allow_insecure_lan=str(env.get('FORKCAST_ALLOW_INSECURE_LAN', 'false')).lower() in ('1', 'true', 'yes'),
                    allowed_hosts=tuple(x.strip() for x in str(env.get('FORKCAST_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver')).split(',') if x.strip()),
                    text=service('TEXT'), vision=service('VISION'),
+                   menu_text_service=env.get('FORKCAST_MENU_TEXT_SERVICE', 'text'),
                    recommendation_service=env.get('FORKCAST_RECOMMENDATION_SERVICE', 'text'),
                    personalization_service=env.get('FORKCAST_PERSONALIZATION_SERVICE', 'text'))

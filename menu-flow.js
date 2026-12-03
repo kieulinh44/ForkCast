@@ -602,7 +602,17 @@
       cancelled: 'Menu reading cancelled. Your saved menu is unchanged.',
       interrupted: 'Menu reading was interrupted. Retry when you’re ready.'
     };
-    importMessage(labels[job.status]);
+    const failureLabels = {
+      source_unreadable: 'No readable dishes were found at this link. The menu may be shown as images or require JavaScript. Try a direct menu document or photo; your saved menu is unchanged.',
+      website_unavailable: 'The restaurant website could not be accessed. Try a direct public menu link or upload a menu photo. Your saved menu is unchanged.',
+      menu_service_busy: 'The menu-reading AI service is busy. Try again later; your saved menu is unchanged.',
+      menu_service_unavailable: 'The menu-reading AI service is unavailable or not configured. Check the server settings; your saved menu is unchanged.',
+      menu_service_timeout: 'The menu-reading AI service took too long to respond. Try again later; your saved menu is unchanged.',
+      menu_service_rejected: 'The menu-reading AI service rejected the request. Check server access or try again later; your saved menu is unchanged.',
+      menu_service_invalid: 'The menu-reading AI service could not return a usable menu. Your saved menu is unchanged.'
+    };
+    const knownFailure = job.status === 'failed' && typeof job.failure_code === 'string' && Object.hasOwn(failureLabels, job.failure_code);
+    importMessage(knownFailure ? failureLabels[job.failure_code] : labels[job.status]);
     const target = $('menu-job-details');
     const open = target.querySelector('details')?.open || false;
     const facts = [];
