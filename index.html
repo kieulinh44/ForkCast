@@ -141,7 +141,7 @@
 <label>Dietary &amp; religious requirements<textarea name="dietary" maxlength="1000" placeholder="Vegetarian, halal, kosher, or other needs">
 </textarea>
 </label>
-<label>Allergies<textarea name="allergies" maxlength="1000" placeholder="Use sample information for this prototype">
+<label>Allergies<textarea name="allergies" maxlength="1000" placeholder="Use sample information for this prototype" aria-describedby="profile-allergy-note">
 </textarea>
 </label>
 <label>Spice tolerance<select name="spice">
@@ -153,12 +153,11 @@
 </select>
 </label>
 <div class="form-footer">
-<p class="muted">Saved on this browser only. No account or cloud sync yet.</p>
 <button class="primary" type="submit">Save taste profile <span aria-hidden="true">→</span>
 </button>
 </div>
 </form>
-<p class="safety">Allergy note: a menu cannot confirm ingredients or cross-contact. Always check directly with restaurant staff. ForkCast does not verify whether food is safe.</p>
+<p id="profile-allergy-note" class="safety">For allergies, confirm ingredients and cross-contact with restaurant staff. ForkCast cannot verify food safety.</p>
 <button class="text-button" data-view="preferences">See learned preferences <span aria-hidden="true">→</span>
 </button>
 </section>
